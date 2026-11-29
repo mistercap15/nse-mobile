@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -394,10 +394,91 @@ export function Segmented<T extends string>({
     </View>
   );
   if (!scroll) return content;
+  return <FadingScrollRow background={c.bg}>{content}</FadingScrollRow>;
+}
+
+// How far past an edge the row must sit before that edge's fade appears.
+// A couple of pixels keeps a bounce or a rounding error from flashing a fade
+// when the row is already resting on that end.
+const EDGE_FADE_W = 28;
+const EDGE_EPS = 4;
+
+function scrollEdgeFades(x: number, viewport: number, content: number): { left: boolean; right: boolean } {
+  if (viewport <= 0 || content <= viewport + EDGE_EPS) return { left: false, right: false };
+  return {
+    left: x > EDGE_EPS,
+    right: x + viewport < content - EDGE_EPS,
+  };
+}
+
+/** Same RGB as the page, so the ramp doesn't pass through black on the way to transparent. */
+function fadeStops(hex: string): { solid: string; clear: string } {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map((ch) => ch + ch).join("") : h, 16);
+  const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+  return { solid: `rgba(${rgb},1)`, clear: `rgba(${rgb},0)` };
+}
+
+/**
+ * Horizontal chip row with a soft edge fade wherever more chips sit off-screen.
+ * The fades are siblings of the scroller, so they stay on the viewport edges
+ * while the chips move underneath.
+ */
+function FadingScrollRow({ children, background }: { children: React.ReactNode; background: string }) {
+  const metrics = useRef({ x: 0, viewport: 0, content: 0 });
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const [height, setHeight] = useState(0);
+  const { solid, clear } = fadeStops(background);
+
+  const sync = () => {
+    const next = scrollEdgeFades(metrics.current.x, metrics.current.viewport, metrics.current.content);
+    setEdges((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  };
+
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      {content}
-    </ScrollView>
+    <View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          metrics.current.x = e.nativeEvent.contentOffset.x;
+          sync();
+        }}
+        onContentSizeChange={(w) => {
+          metrics.current.content = w;
+          sync();
+        }}
+        onLayout={(e) => {
+          metrics.current.viewport = e.nativeEvent.layout.width;
+          const h = e.nativeEvent.layout.height;
+          setHeight((prev) => (prev === h ? prev : h));
+          sync();
+        }}
+      >
+        {children}
+      </ScrollView>
+      {edges.left && height > 0 ? (
+        <View pointerEvents="none" style={[styles.edgeFade, { left: 0, height }]}>
+          <LinearGradient
+            colors={[solid, clear]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
+      {edges.right && height > 0 ? (
+        <View pointerEvents="none" style={[styles.edgeFade, { right: 0, height }]}>
+          <LinearGradient
+            colors={[clear, solid]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -547,6 +628,11 @@ const styles = StyleSheet.create({
     padding: 3,
     gap: 3,
     alignSelf: "flex-start",
+  },
+  edgeFade: {
+    position: "absolute",
+    top: 0,
+    width: EDGE_FADE_W,
   },
   buttonInner: {
     paddingVertical: 12,

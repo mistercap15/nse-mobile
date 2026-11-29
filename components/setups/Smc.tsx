@@ -1,10 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Linking,
   Pressable,
-  RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -15,6 +13,8 @@ import { useSmcSetups } from "@/lib/queries";
 import { DASH, num, pct, rupees, rupeesCompact } from "@/lib/format";
 import { Radius, Spacing, Type, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
 import type { SmcSetup, SmcStatus } from "@/lib/types";
+
+export type SmcRefresh = { refreshing: boolean; onRefresh: () => void };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SMC long setups. Presentation only — every number comes from /api/smc.
@@ -228,13 +228,23 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
   );
 }
 
-export function SmcPanel() {
+export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefresh | null) => void }) {
   const c = useColors();
   const { data, isLoading, isRefetching, error, refetch } = useSmcSetups();
   const [filter, setFilter] = useState<Filter>("ready");
 
-  const rows = data?.setups ?? [];
-  const visible = useMemo(() => rows.filter((s) => matches(filter, s)), [rows, filter]);
+  useEffect(() => {
+    onRefreshChange?.({ refreshing: isRefetching, onRefresh: () => void refetch() });
+  }, [isRefetching, refetch, onRefreshChange]);
+
+  useEffect(() => {
+    return () => onRefreshChange?.(null);
+  }, [onRefreshChange]);
+
+  const visible = useMemo(
+    () => (data?.setups ?? []).filter((s) => matches(filter, s)),
+    [data?.setups, filter],
+  );
   const counts = data?.counts;
   const generated = formatIst(data?.generated);
   const asof = data?.asof
@@ -247,12 +257,7 @@ export function SmcPanel() {
   const stale = data?.stale ?? false;
 
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{ padding: Spacing.md, paddingTop: Spacing.sm, paddingBottom: 28, gap: Spacing.md }}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.accent} />}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={{ gap: Spacing.md }}>
       <View>
         <Text style={{ color: stale ? c.amber : c.soft, fontSize: 11, lineHeight: 16, fontWeight: stale ? "700" : "500" }}>
           {generated
@@ -311,7 +316,7 @@ export function SmcPanel() {
           }
         />
       )}
-    </ScrollView>
+    </View>
   );
 }
 
