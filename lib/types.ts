@@ -903,3 +903,84 @@ export interface MarketRegimeResponse {
   source?: string | null;
   error: string | null;
 }
+
+// ── SMC long setups (/api/smc) ──────────────────────────────────────────────
+// Precomputed F&O buy setups from the weekday scanner. The app owns no
+// analytics — every number comes from the dashboard snapshot.
+
+export type SmcStatus =
+  | "watch"
+  | "ready"
+  | "triggered"
+  | "stopped"
+  | "target_hit"
+  | "invalidated";
+
+export interface SmcH1 {
+  ok?: boolean;
+  touched_zone?: boolean;
+  int_trend?: number;
+  sw_trend?: number;
+  last_bars?: string;
+  events?: string[];
+  bear_after?: string[];
+}
+
+export interface SmcSetup {
+  id: string;
+  symbol: string;
+  status: SmcStatus;
+  status_label: string;
+  zone_type: "FVG" | "OB" | string;
+  zone_low: number | null;
+  zone_high: number | null;
+  zone_born?: string | null;
+  entry_ref: number | null;
+  trigger: number | null;
+  in_zone: boolean;
+  stop: number | null;
+  risk_pct: number | null;
+  t1: number | null;
+  t1_basis?: string | null;
+  t2: number | null;
+  t2_basis?: string | null;
+  rr_t1: number | null;
+  rr_t2: number | null;
+  lot: number | null;
+  lot_notional?: number | null;
+  risk_per_lot: number | null;
+  close: number | null;
+  bar_high?: number | null;
+  bar_low?: number | null;
+  why: string[];
+  score?: number | null;
+  timeframe?: string | null;
+  swing_trend?: string | null;
+  internal_trend?: string | null;
+  pd_zone?: string | null;
+  h1?: SmcH1 | null;
+  chart_url: string;
+  first_seen: string;
+  updated: string;
+  closed_at: string | null;
+  closed_reason: string | null;
+  target_reached?: "t1" | "t2" | string | null;
+  approaching?: boolean;
+  date?: string | null;
+  atr?: number | null;
+  atr_pct?: number | null;
+  dist_atr?: number | null;
+}
+
+export interface SmcSetupsResponse {
+  version: number;
+  asof: string | null;
+  generated: string | null;
+  stale_after_min: number;
+  universe: number | null;
+  counts: { ready: number; watch: number; active: number; closed: number };
+  setups: SmcSetup[];
+  stale?: boolean;
+  cached?: boolean;
+  reason?: string | null;
+}
