@@ -349,7 +349,7 @@ AsyncStorage for preferences, reanimated 4 + worklets, expo-linear-gradient,
 react-native-svg, expo-secure-store, expo-web-browser, expo-linking.
 
 **Tabs:** Home · Rankings · Setups · Research · About
-**Setups segments:** Playbook · Swing Low · Early Entry · Capital
+**Setups segments:** SMC · Playbook · Swing Low · Early Entry · Capital
 
 ```
 app/(tabs)/       index, rankings, setups, research, about
@@ -358,7 +358,7 @@ app/stock/[symbol].tsx
 app/upstox/connected.tsx     absorbs the OAuth deep link
 components/       ui.tsx, Skeleton, Hero, StockRow, LevelsCard, StockSearch,
                   PinInput, TabBar, charts, SeasonalityHeatmap …
-components/setups/  Playbook, SwingLow, EarlyEntry, Capital
+components/setups/  Smc, Playbook, SwingLow, EarlyEntry, Capital
 lib/              queries.ts (17 hooks), client.ts, session.ts, store.ts,
                   theme.ts, types.ts, format.ts, sizing.ts, config.ts
 ```

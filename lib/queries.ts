@@ -14,6 +14,7 @@ import type {
   EarlyEntryResponse,
   BotStatusResponse,
   MarketRegimeResponse,
+  SmcSetupsResponse,
   FibSignalResponse,
   EntryPricesResponse,
   QuotesResponse,
@@ -64,6 +65,7 @@ export const queryKeys = {
   botToken: ["bot", "token-status"] as const,
   cryptoFibSignal: (symbol: string) => ["crypto-fib-signal", symbol] as const,
   marketRegime: ["market-regime"] as const,
+  smcSetups: ["smc-setups"] as const,
 };
 
 // ── Auth ────────────────────────────────────────────────────────────────────
@@ -213,6 +215,23 @@ export function useEarlyEntry(enabled = true) {
     enabled,
     retry: false,
     staleTime: 15 * MINUTE,
+  });
+}
+
+
+// ── SMC long setups ─────────────────────────────────────────────────────────
+
+/**
+ * Precomputed F&O buy setups. The snapshot is rebuilt on the server during
+ * market hours; 5 minutes is short enough to pick up a new scan after pull-to-
+ * refresh without hammering the endpoint.
+ */
+export function useSmcSetups() {
+  return useQuery({
+    queryKey: queryKeys.smcSetups,
+    queryFn: () => request<SmcSetupsResponse>("/api/smc", { timeoutMs: 30_000 }),
+    staleTime: 5 * MINUTE,
+    retry: false,
   });
 }
 
