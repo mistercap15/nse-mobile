@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
@@ -25,9 +25,9 @@ import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 // Crossing a tab selects that screen immediately, so the bar scrubs rather
 // than waiting for the finger to lift. A tap still springs the lens across.
 //
-// The lens is the selection. Icon colour follows whichever tab the lens is
-// over, and the screen behind the frost is what makes the glass readable as
-// glass — the wash is deliberately not opaque.
+// The lens is the selection: a blue glass drop around the icon and its name.
+// The drop is inset from the capsule so the label has air, and the capsule
+// has no extra line along its top edge.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type TabIcon = React.ComponentProps<typeof Ionicons>["name"];
@@ -40,8 +40,8 @@ export interface TabMeta {
 
 const BAR_HEIGHT = 64;
 const ROW_PAD = 6;
-// The lens is a little narrower than a slot so neighbouring tabs stay visible.
-const PILL_INSET = 5;
+// A touch wider than the old drop, still inside its own slot.
+const PILL_INSET = 3;
 const SPRING = { damping: 18, stiffness: 230, mass: 0.62 };
 // The drop swells under a finger, then settles. Fast in, soft out.
 const SWELL = 1.09;
@@ -290,11 +290,29 @@ export function TabBar({
     rowWidth.value = width;
   }, [rowWidth]);
 
-  const wash = isDark ? "rgba(7,11,18,0.62)" : "rgba(255,255,255,0.66)";
-  const border = isDark ? "rgba(255,255,255,0.16)" : "rgba(26,26,26,0.08)";
-  // Even fill. A top-to-bottom gloss made the lens look shaded rather than glass.
-  const pillFill = isDark ? "rgba(77,159,255,0.22)" : "rgba(29,111,232,0.14)";
-  const pillEdge = isDark ? "rgba(77,159,255,0.32)" : "rgba(29,111,232,0.22)";
+  // Android's tint overlay scales with intensity, and Dimezis clamps the
+  // blur radius at 25, so intensity sits on that cap with no reduction.
+  // iOS takes the system ultra-thin material at full strength.
+  const android = Platform.OS === "android";
+  const blurIntensity = android ? 24 : 100;
+  const blurTint = isDark
+    ? "systemUltraThinMaterialDark"
+    : android
+      ? "default"
+      : "systemUltraThinMaterialLight";
+  // Veil over the blur. Thin enough that a card sliding underneath still reads.
+  const wash = android
+    ? isDark
+      ? "rgba(6,8,12,0.32)"
+      : "rgba(255,255,255,0.28)"
+    : isDark
+      ? "rgba(6,8,12,0.10)"
+      : "rgba(255,255,255,0.14)";
+  // One quiet edge around the whole capsule. A brighter stroke only on the
+  // top reads as a white line, which this bar does not have.
+  const border = isDark ? "rgba(255,255,255,0.14)" : "rgba(26,26,26,0.08)";
+  const lens = isDark ? "rgba(77,159,255,0.22)" : "rgba(29,111,232,0.14)";
+  const lensEdge = isDark ? "rgba(77,159,255,0.32)" : "rgba(29,111,232,0.22)";
 
   return (
     <View
@@ -313,13 +331,18 @@ export function TabBar({
           accessibilityRole="tablist"
         >
           <BlurView
-            intensity={isDark ? 80 : 90}
-            tint={isDark ? "dark" : "light"}
+            intensity={blurIntensity}
+            tint={blurTint}
+            experimentalBlurMethod="dimezisBlurView"
+            blurReductionFactor={1}
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]} />
 
-          <Animated.View pointerEvents="none" style={[styles.pill, { backgroundColor: pillFill, borderColor: pillEdge }, pillStyle]} />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.pill, { backgroundColor: lens, borderColor: lensEdge }, pillStyle]}
+          />
 
           <View pointerEvents="none" style={styles.row}>
             {state.routes.map((route, index) => {
@@ -397,10 +420,10 @@ const styles = StyleSheet.create({
   // those two cannot share a view — iOS drops the shadow.
   shadow: {
     position: "absolute",
-    left: 14,
-    right: 14,
+    left: 16,
+    right: 16,
     height: BAR_HEIGHT,
-    borderRadius: 28,
+    borderRadius: 32,
     // A hair of fill gives iOS a shape to shadow. The clip covers it completely.
     backgroundColor: "rgba(0,0,0,0.01)",
     shadowColor: "#000",
@@ -410,16 +433,16 @@ const styles = StyleSheet.create({
   },
   clip: {
     height: BAR_HEIGHT,
-    borderRadius: 28,
-    borderWidth: 1,
+    borderRadius: 32,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
   pill: {
     position: "absolute",
-    top: 6,
-    bottom: 6,
+    top: 4,
+    bottom: 4,
     left: 0,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
     overflow: "hidden",
   },
