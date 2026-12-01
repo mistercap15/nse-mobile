@@ -424,7 +424,7 @@ function fadeStops(hex: string): { solid: string; clear: string } {
  * The fades are siblings of the scroller, so they stay on the viewport edges
  * while the chips move underneath.
  */
-function FadingScrollRow({ children, background }: { children: React.ReactNode; background: string }) {
+export function FadingScrollRow({ children, background }: { children: React.ReactNode; background: string }) {
   const metrics = useRef({ x: 0, viewport: 0, content: 0 });
   const [edges, setEdges] = useState({ left: false, right: false });
   const [height, setHeight] = useState(0);

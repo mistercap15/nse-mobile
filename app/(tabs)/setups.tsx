@@ -6,22 +6,24 @@ import { PlaybookPanel } from "@/components/setups/Playbook";
 import { SwingLowPanel } from "@/components/setups/SwingLow";
 import { EarlyEntryPanel } from "@/components/setups/EarlyEntry";
 import { CapitalPanel } from "@/components/setups/Capital";
-import { SmcPanel, type SmcRefresh } from "@/components/setups/Smc";
+import { SmcPanel } from "@/components/setups/Smc";
+import { PatternsPanel } from "@/components/setups/Patterns";
 import { Spacing, TAB_BAR_CLEARANCE, useColors } from "@/lib/theme";
 
-// The web's "Trade Setups" group, plus SMC long setups. Every segment shares
-// this one scroll view — the segment control scrolls away with the panel, the
-// way Playbook already does. Each panel owns its own fetching, so switching
-// tabs never re-triggers a scan. SMC's pull-to-refresh hangs off this same
-// scroller rather than a nested list.
-type Panel = "smc" | "playbook" | "swing" | "early" | "capital";
+// The web's "Trade Setups" group, plus the SMC and pattern scanners. Every
+// segment shares this one scroll view — the segment control scrolls away with
+// the panel, the way Playbook already does. Each panel owns its own fetching,
+// so switching tabs never re-triggers a scan. Pull-to-refresh for the scanners
+// hangs off this same scroller rather than a nested list.
+type Panel = "smc" | "patterns" | "playbook" | "swing" | "early" | "capital";
+type PullRefresh = { refreshing: boolean; onRefresh: () => void };
 
 export default function SetupsScreen() {
   const c = useColors();
   const [panel, setPanel] = useState<Panel>("smc");
-  const [smcRefresh, setSmcRefresh] = useState<SmcRefresh | null>(null);
-  const bindSmcRefresh = useCallback((next: SmcRefresh | null) => {
-    setSmcRefresh(next);
+  const [pullRefresh, setPullRefresh] = useState<PullRefresh | null>(null);
+  const bindPullRefresh = useCallback((next: PullRefresh | null) => {
+    setPullRefresh(next);
   }, []);
 
   return (
@@ -30,10 +32,10 @@ export default function SetupsScreen() {
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          panel === "smc" && smcRefresh ? (
+          pullRefresh ? (
             <RefreshControl
-              refreshing={smcRefresh.refreshing}
-              onRefresh={smcRefresh.onRefresh}
+              refreshing={pullRefresh.refreshing}
+              onRefresh={pullRefresh.onRefresh}
               tintColor={c.accent}
             />
           ) : undefined
@@ -45,6 +47,7 @@ export default function SetupsScreen() {
           onChange={setPanel}
           options={[
             { value: "smc", label: "SMC" },
+            { value: "patterns", label: "Patterns" },
             { value: "playbook", label: "Playbook" },
             { value: "swing", label: "Swing Low" },
             { value: "early", label: "Early Entry" },
@@ -54,7 +57,9 @@ export default function SetupsScreen() {
 
         <View style={{ marginTop: Spacing.md }}>
           {panel === "smc" ? (
-            <SmcPanel onRefreshChange={bindSmcRefresh} />
+            <SmcPanel onRefreshChange={bindPullRefresh} />
+          ) : panel === "patterns" ? (
+            <PatternsPanel onRefreshChange={bindPullRefresh} />
           ) : panel === "playbook" ? (
             <PlaybookPanel />
           ) : panel === "swing" ? (
