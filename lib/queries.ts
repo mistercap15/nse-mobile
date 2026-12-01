@@ -15,6 +15,7 @@ import type {
   BotStatusResponse,
   MarketRegimeResponse,
   SmcSetupsResponse,
+  PatternsResponse,
   FibSignalResponse,
   EntryPricesResponse,
   QuotesResponse,
@@ -66,6 +67,7 @@ export const queryKeys = {
   cryptoFibSignal: (symbol: string) => ["crypto-fib-signal", symbol] as const,
   marketRegime: ["market-regime"] as const,
   smcSetups: ["smc-setups"] as const,
+  patterns: ["patterns"] as const,
 };
 
 // ── Auth ────────────────────────────────────────────────────────────────────
@@ -230,6 +232,20 @@ export function useSmcSetups() {
   return useQuery({
     queryKey: queryKeys.smcSetups,
     queryFn: () => request<SmcSetupsResponse>("/api/smc", { timeoutMs: 30_000 }),
+    staleTime: 5 * MINUTE,
+    retry: false,
+  });
+}
+
+/**
+ * Precomputed geometric chart patterns. Same cadence as SMC: the server scans
+ * once a day and this just reads the snapshot. A 404 (scanner not deployed yet)
+ * is terminal — the screen renders an empty state instead of retrying.
+ */
+export function usePatterns() {
+  return useQuery({
+    queryKey: queryKeys.patterns,
+    queryFn: () => request<PatternsResponse>("/api/patterns", { timeoutMs: 30_000 }),
     staleTime: 5 * MINUTE,
     retry: false,
   });

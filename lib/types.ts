@@ -984,3 +984,42 @@ export interface SmcSetupsResponse {
   cached?: boolean;
   reason?: string | null;
 }
+
+// ── Chart patterns (/api/patterns) ──────────────────────────────────────────
+// Daily geometric scan. Same contract as the dashboard payload: the app only
+// renders it. `rr` is optional — when the scanner omits it, the screen derives
+// reward:risk from last close, target and invalidation.
+
+export type PatternStage = "forming" | "breakout" | "retest";
+export type PatternDirection = "long" | "short";
+
+export interface PatternHit {
+  symbol: string;
+  pattern: string;
+  direction: PatternDirection | string;
+  stage: PatternStage | string;
+  neckline: number | null;
+  target: number | null;
+  invalidation: number | null;
+  last_close: number | null;
+  start: string | null;
+  end: string | null;
+  quality: number | null;
+  notes?: string | null;
+  breakout_date?: string | null;
+  rr?: number | null;
+  data_source?: string | null;
+  points?: unknown;
+}
+
+export interface PatternsResponse {
+  asof: string | null;
+  session_in_progress?: boolean;
+  generated: string | null;
+  universe: number | null;
+  n_hits: number | null;
+  runtime_s?: number | null;
+  filters?: Record<string, unknown> | null;
+  hits: PatternHit[];
+  reason?: string | null;
+}
