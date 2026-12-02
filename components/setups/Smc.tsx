@@ -1,17 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  Alert,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
 import { Badge, Card, EmptyState, ErrorState, Label, Segmented, SkeletonScreen } from "@/components/ui";
 import { useSmcSetups } from "@/lib/queries";
 import { DASH, num, pct, rupees, rupeesCompact } from "@/lib/format";
-import { Radius, Spacing, Type, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
+import { Spacing, Type, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
+import { tradingViewInterval } from "@/lib/tradingview";
 import type { SmcSetup, SmcStatus } from "@/lib/types";
 
 export type SmcRefresh = { refreshing: boolean; onRefresh: () => void };
@@ -100,12 +95,6 @@ function Level({
     </View>
   );
 }
-
-const openURL = (url: string) => {
-  Linking.openURL(url).catch(() =>
-    Alert.alert("Couldn't open chart", "No app on this device can handle that link."),
-  );
-};
 
 function SetupCard({ setup }: { setup: SmcSetup }) {
   const c = useColors();
@@ -213,15 +202,11 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
             ) : null}
           </View>
 
-          <Pressable
-            onPress={() => openURL(setup.chart_url)}
-            style={[styles.chartBtn, { borderColor: c.border, backgroundColor: c.surface }]}
-          >
-            <Ionicons name="open-outline" size={14} color={c.accent} />
-            <Text style={{ color: c.accent, fontSize: 12, fontWeight: "700" }}>
-              Open {setup.symbol} on TradingView
-            </Text>
-          </Pressable>
+          <OpenTradingViewButton
+            symbol={setup.symbol}
+            interval={tradingViewInterval(setup.timeframe)}
+            webUrl={setup.chart_url}
+          />
         </View>
       ) : null}
     </Card>
@@ -339,16 +324,5 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     paddingTop: Spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  chartBtn: {
-    marginTop: Spacing.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    alignSelf: "flex-start",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: Radius.md,
-    borderWidth: 1,
   },
 });
