@@ -1009,6 +1009,12 @@ export interface PatternHit {
   breakout_date?: string | null;
   rr?: number | null;
   data_source?: string | null;
+  /** Daily scan when omitted. A named timeframe, if the scanner ever sends one, wins. */
+  timeframe?: string | null;
+  /**
+   * Pivot indexes into the scanner's window, plus prices. Not dates.
+   * Head-and-shoulders `swings` are stripped before publish.
+   */
   points?: unknown;
 }
 

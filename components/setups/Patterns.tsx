@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Hero } from "@/components/Hero";
+import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
+import { PatternChartModal } from "@/components/setups/PatternChart";
 import {
   Badge,
   Button,
@@ -27,6 +29,7 @@ import {
   useIsDark,
   type AppColors,
 } from "@/lib/theme";
+import { patternChartInterval } from "@/lib/tradingview";
 import type { PatternDirection, PatternHit, PatternStage } from "@/lib/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -216,7 +219,7 @@ function Level({
   );
 }
 
-function PatternCard({ hit }: { hit: PatternHit }) {
+function PatternCard({ hit, onOpenChart }: { hit: PatternHit; onOpenChart: (hit: PatternHit) => void }) {
   const c = useColors();
   const isDark = useIsDark();
   const stage = normStage(String(hit.stage));
@@ -228,7 +231,12 @@ function PatternCard({ hit }: { hit: PatternHit }) {
 
   return (
     <Card stripe={tint} level={2} style={{ paddingLeft: Spacing.md + 4 }}>
-      <View style={{ padding: Spacing.md }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View ${hit.symbol} ${hit.pattern} chart`}
+        onPress={() => onOpenChart(hit)}
+        style={{ padding: Spacing.md, paddingBottom: Spacing.sm }}
+      >
         <View style={styles.head}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -273,6 +281,19 @@ function PatternCard({ hit }: { hit: PatternHit }) {
             </Text>
           </View>
         ) : null}
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: Spacing.sm }}>
+          <Text style={{ color: c.dim, fontSize: 10, fontWeight: "600" }}>View chart</Text>
+          <Ionicons name="chevron-forward" size={11} color={c.dim} />
+        </View>
+      </Pressable>
+
+      <View style={{ paddingHorizontal: Spacing.md, paddingBottom: Spacing.md }}>
+        <OpenTradingViewButton
+          symbol={hit.symbol}
+          interval={patternChartInterval(hit.timeframe)}
+          style={{ marginTop: Spacing.xs }}
+        />
       </View>
     </Card>
   );
@@ -304,6 +325,7 @@ export function PatternsPanel({
   const { data, isLoading, isRefetching, error, refetch } = usePatterns();
   const [stage, setStage] = useState<StageFilter>("retest");
   const [side, setSide] = useState<SideFilter>("all");
+  const [chartHit, setChartHit] = useState<PatternHit | null>(null);
 
   useEffect(() => {
     onRefreshChange?.({ refreshing: isRefetching, onRefresh: () => void refetch() });
@@ -436,6 +458,7 @@ export function PatternsPanel({
             <PatternCard
               key={`${hit.symbol}-${hit.pattern}-${hit.stage}-${hit.start ?? ""}-${i}`}
               hit={hit}
+              onOpenChart={setChartHit}
             />
           ))}
         </View>
@@ -458,6 +481,13 @@ export function PatternsPanel({
       ) : null}
 
       <Disclaimer />
+
+      <PatternChartModal
+        hit={chartHit}
+        asof={data?.asof ?? null}
+        visible={chartHit != null}
+        onClose={() => setChartHit(null)}
+      />
     </View>
   );
 }
