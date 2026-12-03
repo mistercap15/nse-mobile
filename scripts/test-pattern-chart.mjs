@@ -106,7 +106,17 @@ ok(
   wLine.length === 3 && wLine[0].index === 10 && wLine[1].index === 25 && wLine[2].index === 40,
   JSON.stringify(wLine),
 );
-ok("W prices are the scanner's, not the candle's", wLine[0].price === 101 && wLine[1].price === 120 && wLine[2].price === 102);
+ok(
+  "W pivots sit on the wick, not the scanner price",
+  wLine[0].price === bars[10].low && wLine[1].price === bars[25].high && wLine[2].price === bars[40].low,
+  JSON.stringify(wLine),
+);
+
+const missingDate = geo.buildPatternOverlay({ ...wHit, end: "1999-01-01" }, bars, bars.at(-1).date);
+ok(
+  "a date that is not in the candles refuses the pattern line",
+  missingDate.overlay.polylines.length === 0 && missingDate.overlay.levels.length === 3,
+);
 
 const shifted = sessions(140);
 const shiftedHit = {
@@ -157,11 +167,7 @@ const hs = geo.buildPatternOverlay(
   bars,
   bars[119].date,
 );
-ok("published H&S draws the neckline only", hs.overlay.mode === "partial" && hs.overlay.polylines.length === 1);
-ok(
-  "neckline indexes follow the payload",
-  hs.overlay.polylines[0].map((p) => p.index).join(",") === "18,36,119",
-);
+ok("a published H&S without swings draws no floating line", hs.overlay.mode === "partial" && hs.overlay.polylines.length === 0);
 ok("the note says swings were dropped", /points\.swings/.test(hs.overlay.note));
 
 const hsFull = geo.buildPatternOverlay(
@@ -188,7 +194,10 @@ const hsFull = geo.buildPatternOverlay(
   bars[119].date,
 );
 ok("swings, when present, are the pattern line", hsFull.overlay.mode === "pivots" && hsFull.overlay.polylines[0].length === 5);
-ok("the head is the swing the scanner published", hsFull.overlay.polylines[0][2].price === 125 && hsFull.overlay.polylines[0][2].index === 28);
+ok(
+  "the head sits on that bar's high",
+  hsFull.overlay.polylines[0][2].index === 28 && hsFull.overlay.polylines[0][2].price === bars[28].high,
+);
 
 const flagBars = sessions(80);
 const flag = geo.buildPatternOverlay(
@@ -234,7 +243,8 @@ const cup = geo.buildPatternOverlay(
 ok("a cup walks left rim, low, right rim, handle", cup.overlay.mode === "pivots");
 ok(
   "the handle mark sits on the lowest bar of the handle",
-  cup.overlay.polylines[0].map((p) => `${p.index}@${p.price}`).join(" ") === "5@130 22@100 40@129 46@108",
+  cup.overlay.polylines[0].map((p) => `${p.index}@${p.price}`).join(" ") ===
+    `5@${cupBars[5].high} 22@${cupBars[22].low} 40@${cupBars[40].high} 46@${cupBars[46].low}`,
   JSON.stringify(cup.overlay.polylines[0]),
 );
 
@@ -244,11 +254,36 @@ const targetY = laid.levels.find((l) => l.key === "target").y;
 const stopY = laid.levels.find((l) => l.key === "invalidation").y;
 ok("a higher price sits above a lower one", targetY < neckY && neckY < stopY, `${targetY} ${neckY} ${stopY}`);
 ok("the pattern runs left to right", laid.polylines[0][0].x < laid.polylines[0][1].x && laid.polylines[0][1].x < laid.polylines[0][2].x);
-ok("the window reaches the latest candle", laid.candles.length === w.bars.length - (10 - 8));
 ok(
-  "the first label is the first visible session",
-  laid.dates[0].anchor === "start" && laid.dates[0].label === geo.formatChartDay(w.bars[2].date),
+  "the window is 60 to 120 bars and ends on the last candle",
+  laid.candles.length >= 60 && laid.candles.length <= 120 && laid.dates.at(-1).label === geo.formatChartDay(w.bars.at(-1).date),
+  String(laid.candles.length),
 );
+ok("level lines carry a price tag", laid.tags.map((t) => t.key).join(",") === "neckline,target,invalidation");
+const recentBars = sessions(220);
+const recentHit = {
+  ...hitBase,
+  start: recentBars[190].date,
+  end: recentBars[205].date,
+  points: { kind: "W", a: [190, 1], b: [205, 1], neck_i: 198, neck: 1 },
+};
+const recent = geo.buildPatternOverlay(recentHit, recentBars, recentBars.at(-1).date);
+const recentLaid = geo.layoutPatternChart(recent.overlay, recent.bars, 360);
+ok(
+  "a recent pattern keeps 60 to 120 bars ending on the last candle",
+  recentLaid.candles.length >= 60 &&
+    recentLaid.candles.length <= 120 &&
+    recentLaid.dates.at(-1).label === geo.formatChartDay(recentBars.at(-1).date),
+  String(recentLaid.candles.length),
+);
+ok("those candle bodies are wide enough to read", recentLaid.bodyWidth >= 2.5, String(recentLaid.bodyWidth));
+const lowDot = laid.dots[0];
+const lowCandle = laid.candles.find((c) => Math.abs(c.x - lowDot.x) < 0.01);
+ok("the first bottom sits on that candle's low", lowCandle && Math.abs(lowCandle.wickBot - lowDot.y) < 0.05);
+const neckDot = laid.dots[1];
+const neckCandle = laid.candles.find((c) => Math.abs(c.x - neckDot.x) < 0.01);
+ok("the neck sits on that candle's high", neckCandle && Math.abs(neckCandle.wickTop - neckDot.y) < 0.05);
+ok("the first label is the first visible session", laid.dates[0].anchor === "start");
 ok(
   "the last label is the latest session",
   laid.dates.at(-1).anchor === "end" && laid.dates.at(-1).label === geo.formatChartDay(w.bars.at(-1).date),
@@ -257,42 +292,11 @@ ok("chart day 2026-12-01 is 1 Dec", geo.formatChartDay("2026-12-01") === "1 Dec"
 
 const sketch = geo.layoutPatternChart(noBars.overlay, [], 360);
 ok("the ladder still places the target above the stop", sketch.sketch && sketch.levels.find((l) => l.key === "target").y < sketch.levels.find((l) => l.key === "invalidation").y);
+ok("the ladder still tags the stop", sketch.tags.some((t) => t.key === "invalidation"));
 
-writePreview(laid, w.overlay, "pattern-w");
-writePreview(geo.layoutPatternChart(hs.overlay, hs.bars, 360), hs.overlay, "pattern-hs");
-writePreview(sketch, noBars.overlay, "pattern-levels");
+writeFileSync("/tmp/pattern-w.svg", geo.renderPatternChartSvg(laid));
+writeFileSync("/tmp/pattern-levels.svg", geo.renderPatternChartSvg(sketch));
+console.log("  svg  /tmp/pattern-w.svg");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
-
-function writePreview(chart, overlay, name) {
-  const color = { neckline: "#FCD34D", target: "#22C55E", invalidation: "#F87171" };
-  const parts = [];
-  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${chart.width}" height="${chart.height}" viewBox="0 0 ${chart.width} ${chart.height}">`);
-  parts.push(`<rect width="100%" height="100%" fill="#10161F"/>`);
-  for (const lv of chart.levels) {
-    parts.push(`<line x1="${chart.plotLeft}" y1="${lv.y}" x2="${chart.plotRight}" y2="${lv.y}" stroke="${color[lv.key]}" stroke-width="1.25" stroke-dasharray="4 3"/>`);
-  }
-  for (const b of chart.boxes) {
-    parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" fill="#8B5CF6" fill-opacity="0.16" stroke="#8B5CF6"/>`);
-  }
-  for (const cd of chart.candles) {
-    const stroke = cd.up ? "#22C55E" : "#F87171";
-    parts.push(`<line x1="${cd.x}" y1="${cd.wickTop}" x2="${cd.x}" y2="${cd.wickBot}" stroke="${stroke}" stroke-width="1"/>`);
-    parts.push(`<rect x="${cd.x - chart.bodyWidth / 2}" y="${cd.bodyTop}" width="${chart.bodyWidth}" height="${Math.max(1, cd.bodyBot - cd.bodyTop)}" fill="${stroke}"/>`);
-  }
-  for (const line of chart.polylines) {
-    const d = line.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ");
-    parts.push(`<path d="${d}" fill="none" stroke="#4D9FFF" stroke-width="2" stroke-linecap="round"/>`);
-  }
-  for (const d of chart.dots) {
-    parts.push(`<circle cx="${d.x}" cy="${d.y}" r="3.5" fill="#10161F" stroke="#4D9FFF" stroke-width="2"/>`);
-  }
-  for (const d of chart.dates) {
-    parts.push(`<text x="${d.x}" y="${chart.height - 5}" fill="#708097" font-size="9" text-anchor="${d.anchor}" font-family="sans-serif">${d.label}</text>`);
-  }
-  parts.push(`</svg>`);
-  const file = join("/tmp", `${name}.svg`);
-  writeFileSync(file, parts.join("\n"));
-  console.log("  svg  " + file + "  " + overlay.mode);
-}

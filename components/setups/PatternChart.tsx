@@ -83,16 +83,15 @@ function ChartPicture({ hit, asof }: { hit: PatternHit; asof: string | null }) {
           <ActivityIndicator color={c.accent} />
         ) : laid ? (
           <Svg width={laid.width} height={laid.height}>
-            {laid.levels.map((lv) => (
+            {laid.grid.map((g, i) => (
               <Line
-                key={lv.key}
+                key={`g-${i}`}
                 x1={laid.plotLeft}
                 x2={laid.plotRight}
-                y1={lv.y}
-                y2={lv.y}
-                stroke={levelColor(c, lv.key)}
-                strokeWidth={1.25}
-                strokeDasharray="4 3"
+                y1={g.y}
+                y2={g.y}
+                stroke={isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.08)"}
+                strokeWidth={1}
               />
             ))}
             {laid.boxes.map((b, i) => (
@@ -103,7 +102,7 @@ function ChartPicture({ hit, asof }: { hit: PatternHit; asof: string | null }) {
                 width={b.width}
                 height={b.height}
                 fill={c.purple}
-                fillOpacity={0.16}
+                fillOpacity={0.14}
                 stroke={c.purple}
                 strokeWidth={1}
               />
@@ -123,6 +122,18 @@ function ChartPicture({ hit, asof }: { hit: PatternHit; asof: string | null }) {
                 </React.Fragment>
               );
             })}
+            {laid.levels.map((lv) => (
+              <Line
+                key={lv.key}
+                x1={laid.plotLeft}
+                x2={laid.plotRight}
+                y1={lv.y}
+                y2={lv.y}
+                stroke={levelColor(c, lv.key)}
+                strokeWidth={1.25}
+                strokeDasharray="5 4"
+              />
+            ))}
             {laid.polylines.map((line, i) =>
               line.slice(1).map((pt, j) => (
                 <Line
@@ -132,23 +143,43 @@ function ChartPicture({ hit, asof }: { hit: PatternHit; asof: string | null }) {
                   x2={pt.x}
                   y2={pt.y}
                   stroke={c.accent}
-                  strokeWidth={2}
+                  strokeWidth={1.75}
                   strokeLinecap="round"
                 />
               )),
             )}
             {laid.dots.map((d, i) => (
-              <Circle key={`d-${i}`} cx={d.x} cy={d.y} r={3.5} fill={c.surface} stroke={c.accent} strokeWidth={2} />
+              <Circle key={`d-${i}`} cx={d.x} cy={d.y} r={3.2} fill={c.surface} stroke={c.accent} strokeWidth={1.75} />
+            ))}
+            {laid.axis.map((a, i) => (
+              <SvgText key={`a-${i}`} x={laid.plotRight + 6} y={a.y + 3} fontSize={10} fill={c.dim}>
+                {a.text}
+              </SvgText>
+            ))}
+            {laid.tags.map((t) => (
+              <React.Fragment key={`tag-${t.key}`}>
+                <Rect
+                  x={t.x}
+                  y={t.y - t.height / 2}
+                  width={t.width}
+                  height={t.height}
+                  rx={3}
+                  fill={levelColor(c, t.key)}
+                />
+                <SvgText
+                  x={t.x + t.width / 2}
+                  y={t.y + 3.5}
+                  fontSize={10}
+                  fontWeight="700"
+                  fill={c.bg}
+                  textAnchor="middle"
+                >
+                  {t.text}
+                </SvgText>
+              </React.Fragment>
             ))}
             {laid.dates.map((d, i) => (
-              <SvgText
-                key={`t-${i}`}
-                x={d.x}
-                y={laid.height - 5}
-                fontSize={9}
-                fill={c.dim}
-                textAnchor={d.anchor}
-              >
+              <SvgText key={`t-${i}`} x={d.x} y={laid.height - 8} fontSize={10} fill={c.dim} textAnchor={d.anchor}>
                 {d.label}
               </SvgText>
             ))}
