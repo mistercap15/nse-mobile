@@ -1,61 +1,15 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import * as SecureStore from "expo-secure-store";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "@react-navigation/native";
 import { flowPollIntervalMs, pollIntervalMs, type FlowPath } from "./boardGeometry";
 
-// Live Board is a separate host from the NSE dashboard. The PIN session is
-// not a board key, and a board key is not a session — they never share a header.
+// Live Board is a separate host from the NSE dashboard. The board is public;
+// the PIN session is only for the dashboard and is never sent here.
 
 const DEFAULT_BOARD_URL = "https://168-144-220-111.sslip.io";
-const STORE_KEY = "nserank.boardKey";
 
 export const BOARD_URL = (process.env.EXPO_PUBLIC_BOARD_URL || DEFAULT_BOARD_URL).replace(/\/+$/, "");
-
-export function envBoardKey(): string {
-  return (process.env.EXPO_PUBLIC_BOARD_KEY || "").trim();
-}
-
-let memory: string | null = null;
-let memoryLoaded = false;
-
-export async function loadBoardKey(): Promise<string> {
-  const env = envBoardKey();
-  if (env) return env;
-  if (!memoryLoaded) {
-    try {
-      memory = (await SecureStore.getItemAsync(STORE_KEY))?.trim() || null;
-    } catch {
-      memory = null;
-    }
-    memoryLoaded = true;
-  }
-  return memory ?? "";
-}
-
-export async function saveBoardKey(key: string): Promise<void> {
-  const trimmed = key.trim();
-  memory = trimmed || null;
-  memoryLoaded = true;
-  if (envBoardKey()) return;
-  if (!trimmed) {
-    await clearBoardKey();
-    return;
-  }
-  await SecureStore.setItemAsync(STORE_KEY, trimmed);
-}
-
-export async function clearBoardKey(): Promise<void> {
-  memory = null;
-  memoryLoaded = true;
-  if (envBoardKey()) return;
-  try {
-    await SecureStore.deleteItemAsync(STORE_KEY);
-  } catch {
-    // Already gone.
-  }
-}
 
 export class BoardError extends Error {
   status: number;
@@ -66,11 +20,10 @@ export class BoardError extends Error {
   }
 }
 
-export type BoardErrorKind = "auth" | "offline" | "empty" | "other";
+export type BoardErrorKind = "offline" | "empty" | "other";
 
 export function boardErrorInfo(error: unknown): { kind: BoardErrorKind; message: string } {
   if (error instanceof BoardError) {
-    if (error.status === 401) return { kind: "auth", message: "That board key was rejected." };
     if (error.status === 0) {
       return { kind: "offline", message: "Can't reach the Live Board. Check the connection and try again." };
     }
@@ -186,8 +139,6 @@ export interface SymbolPayload {
 }
 
 async function boardFetch<T>(path: string, params?: Record<string, string>): Promise<T> {
-  const key = await loadBoardKey();
-  if (!key) throw new BoardError("Enter a board key.", 401);
   const url = new URL(path, BOARD_URL);
   for (const [k, v] of Object.entries(params ?? {})) {
     if (v) url.searchParams.set(k, v);
@@ -197,7 +148,7 @@ async function boardFetch<T>(path: string, params?: Record<string, string>): Pro
   let res: Response;
   try {
     res = await fetch(url.toString(), {
-      headers: { Accept: "application/json", "X-Board-Key": key },
+      headers: { Accept: "application/json" },
       signal: controller.signal,
     });
   } catch (err) {
@@ -206,7 +157,6 @@ async function boardFetch<T>(path: string, params?: Record<string, string>): Pro
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401) throw new BoardError("That board key was rejected.", 401);
   if (!res.ok) {
     let detail = "";
     try {
@@ -218,6 +168,10 @@ async function boardFetch<T>(path: string, params?: Record<string, string>): Pro
     throw new BoardError(detail || `Live Board request failed (${res.status}).`, res.status);
   }
   return (await res.json()) as T;
+}
+
+export function fetchHealth(): Promise<{ ok: boolean; market_state: string; time: string }> {
+  return boardFetch("/api/health");
 }
 
 export function fetchBoard(): Promise<BoardPayload> {
@@ -241,11 +195,17 @@ function useAppActive(): boolean {
   return active;
 }
 
-export function useBoardKey(): UseQueryResult<string> {
+/** Just the open/closed flag, for the Research entry's live dot. */
+export function useBoardMarket() {
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const enabled = focused && appActive;
   return useQuery({
-    queryKey: ["live-board", "key"],
-    queryFn: loadBoardKey,
-    staleTime: Infinity,
+    queryKey: ["live-board", "health"],
+    queryFn: fetchHealth,
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: enabled ? (q) => pollIntervalMs(q.state.data?.market_state) : false,
   });
 }
 
@@ -271,19 +231,15 @@ function useBoardPolling(enabled: boolean) {
 export function useLiveBoard() {
   const focused = useIsFocused();
   const appActive = useAppActive();
-  const keyQ = useBoardKey();
-  const key = keyQ.data ?? "";
-  const enabled = keyQ.isSuccess && key.length > 0 && focused && appActive;
+  const enabled = focused && appActive;
   const { board, flow } = useBoardPolling(enabled);
-  return { keyQ, key, board, flow, polling: enabled };
+  return { board, flow, polling: enabled };
 }
 
 export function useBoardSymbol(symbol: string) {
   const focused = useIsFocused();
   const appActive = useAppActive();
-  const keyQ = useBoardKey();
-  const key = keyQ.data ?? "";
-  const enabled = keyQ.isSuccess && key.length > 0 && focused && appActive && symbol.length > 0;
+  const enabled = focused && appActive && symbol.length > 0;
   const query = useQuery({
     queryKey: ["live-board", "symbol", symbol],
     queryFn: () => fetchSymbol(symbol),
@@ -291,5 +247,5 @@ export function useBoardSymbol(symbol: string) {
     staleTime: 4_000,
     refetchInterval: enabled ? (q) => pollIntervalMs(q.state.data?.market_state) : false,
   });
-  return { keyQ, key, query };
+  return { query };
 }

@@ -6,11 +6,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   BOARD_ROW_H,
   choppyFooter,
@@ -21,19 +19,11 @@ import {
   vwapBadge,
   type OiTone,
 } from "@/lib/boardGeometry";
-import {
-  boardErrorInfo,
-  clearBoardKey,
-  envBoardKey,
-  saveBoardKey,
-  useLiveBoard,
-  type BoardRow,
-} from "@/lib/board";
+import { boardErrorInfo, useLiveBoard, type BoardRow } from "@/lib/board";
 import { num, pct } from "@/lib/format";
 import {
   Radius,
   Spacing,
-  TAB_BAR_CLEARANCE,
   Type,
   deltaColor,
   useColors,
@@ -41,7 +31,7 @@ import {
   useReducedMotion,
   type AppColors,
 } from "@/lib/theme";
-import { Badge, Button, Card, EmptyState, ErrorState, FadingScrollRow, Label, Loading, Segmented, SkeletonScreen } from "@/components/ui";
+import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, Segmented, SkeletonScreen } from "@/components/ui";
 import Svg, { Path } from "react-native-svg";
 import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
@@ -281,92 +271,15 @@ function BoardRowCard({
   );
 }
 
-function KeyGate({ message }: { message?: string | null }) {
-  const c = useColors();
-  const isDark = useIsDark();
-  const qc = useQueryClient();
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const onSave = async () => {
-    const next = draft.trim();
-    if (!next) {
-      setLocalError("Enter the board key.");
-      return;
-    }
-    setSaving(true);
-    setLocalError(null);
-    try {
-      await saveBoardKey(next);
-      qc.setQueryData(["live-board", "key"], next);
-      await qc.invalidateQueries({ queryKey: ["live-board"] });
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Couldn't store the key on this device.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <View style={{ marginTop: Spacing.lg }}>
-      <Label>Board key</Label>
-      <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: 8 }}>
-        Enter the board key once. It stays on this device and is sent only as the X-Board-Key header.
-      </Text>
-      {message ? (
-        <Text style={{ color: c.red, fontSize: 12, fontWeight: "700", marginTop: Spacing.sm }}>{message}</Text>
-      ) : null}
-      <TextInput
-        value={draft}
-        onChangeText={setDraft}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder="Enter board key"
-        placeholderTextColor={c.dim}
-        accessibilityLabel="Enter board key"
-        style={[
-          styles.input,
-          {
-            color: c.text,
-            backgroundColor: c.card,
-            borderColor: isDark ? "rgba(255,255,255,0.1)" : c.border,
-          },
-        ]}
-      />
-      {localError ? (
-        <Text style={{ color: c.red, fontSize: 12, marginTop: 6 }}>{localError}</Text>
-      ) : null}
-      <Button label="Save key" onPress={() => void onSave()} loading={saving} style={{ marginTop: Spacing.md, alignSelf: "flex-start" }} />
-    </View>
-  );
-}
-
 export function LiveBoardScreen() {
   const c = useColors();
-  const qc = useQueryClient();
-  const { keyQ, key, board, flow, polling } = useLiveBoard();
-  const fromEnv = envBoardKey().length > 0;
+  const { board, flow, polling } = useLiveBoard();
   const [side, setSide] = useState<Side>("bullish");
   const [sector, setSector] = useState("All");
 
   useEffect(() => {
     publishBoardStatus(board.data);
   }, [board.data]);
-
-  useEffect(() => {
-    if (fromEnv || !key) return;
-    if (!board.isError) return;
-    if (boardErrorInfo(board.error).kind !== "auth") return;
-    let alive = true;
-    clearBoardKey().then(() => {
-      if (alive) qc.setQueryData(["live-board", "key"], "");
-    });
-    return () => {
-      alive = false;
-    };
-  }, [board.error, board.isError, fromEnv, key, qc]);
 
   const paths = useMemo(() => {
     const map = new Map<string, (number | null)[]>();
@@ -422,26 +335,14 @@ export function LiveBoardScreen() {
     void flow.refetch();
   };
 
-  const authMessage =
-    board.isError && boardErrorInfo(board.error).kind === "auth" ? boardErrorInfo(board.error).message : null;
-
   let body: React.ReactNode;
-  if (keyQ.isLoading) {
-    body = <Loading text="Loading Live Board" />;
-  } else if (!key && !fromEnv) {
-    body = <KeyGate message={authMessage} />;
-  } else if (board.isPending && !board.data) {
+  if (board.isPending && !board.data) {
     body = <SkeletonScreen />;
   } else if (board.isError && !board.data) {
     const info = boardErrorInfo(board.error);
-    if (info.kind === "auth" && !fromEnv) body = <KeyGate message={info.message} />;
-    else if (info.kind === "auth") {
-      body = <ErrorState message="The configured board key was rejected." onRetry={() => void board.refetch()} />;
-    } else if (info.kind === "empty") {
-      body = <EmptyState title="Market closed" hint={info.message} emoji="🌙" />;
-    } else {
-      body = <ErrorState message={info.message} onRetry={() => void board.refetch()} />;
-    }
+    body = info.kind === "empty"
+      ? <EmptyState title="Market closed" hint={info.message} emoji="🌙" />
+      : <ErrorState message={info.message} onRetry={() => void board.refetch()} />;
   } else if (board.data) {
     const data = board.data;
     const universe = flow.data?.funnel.universe ?? data.counts.universe;
@@ -530,23 +431,13 @@ export function LiveBoardScreen() {
         <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", textAlign: "center", marginTop: Spacing.sm }}>
           {choppyFooter(data.choppy_count)}
         </Text>
-        {!fromEnv ? (
-          <Pressable
-            onPress={() => {
-              void clearBoardKey().then(() => qc.setQueryData(["live-board", "key"], ""));
-            }}
-            style={{ alignSelf: "center", marginTop: Spacing.md, padding: 6 }}
-          >
-            <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700" }}>Change key</Text>
-          </Pressable>
-        ) : null}
       </View>
     );
   }
 
   return (
     <ScrollView
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl refreshing={refreshing && !!board.data} onRefresh={onRefresh} tintColor={c.accent} />
@@ -582,13 +473,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: Radius.full,
     borderWidth: 1,
-  },
-  input: {
-    marginTop: Spacing.md,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
   },
 });

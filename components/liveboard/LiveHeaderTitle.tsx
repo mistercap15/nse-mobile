@@ -28,7 +28,7 @@ function usePublishedBoard(): BoardPayload | null {
   return board;
 }
 
-function LiveDot({ live, color }: { live: boolean; color: string }) {
+export function LiveDot({ live, color }: { live: boolean; color: string }) {
   const reduced = useReducedMotion();
   const opacity = useRef(new Animated.Value(1)).current;
   useEffect(() => {

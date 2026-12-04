@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import Svg, { Line, Rect, Text as SvgText } from "react-native-svg";
 import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
 import { Badge, Card, ErrorState, KV, Label, Loading, StatCard, StatRow } from "@/components/ui";
-import { boardErrorInfo, envBoardKey, useBoardSymbol } from "@/lib/board";
+import { boardErrorInfo, useBoardSymbol } from "@/lib/board";
 import { CANDLE_CHART_H, layoutIntradayCandles, oiTagTone, statusLine, vwapBadge } from "@/lib/boardGeometry";
 import { num, pct } from "@/lib/format";
 import { Spacing, Type, deltaColor, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
@@ -156,16 +156,10 @@ function CandleChart({
 
 export function SymbolDetail({ symbol }: { symbol: string }) {
   const c = useColors();
-  const { keyQ, key, query } = useBoardSymbol(symbol);
-  const fromEnv = envBoardKey().length > 0;
+  const { query } = useBoardSymbol(symbol);
 
-  if (keyQ.isLoading || (key && query.isPending && !query.data)) {
+  if (query.isPending && !query.data) {
     return <Loading text={`Loading ${symbol}`} />;
-  }
-  if (!key && !fromEnv) {
-    return (
-      <ErrorState message="Enter the board key on the Live Board tab first." />
-    );
   }
   if (query.isError && !query.data) {
     const info = boardErrorInfo(query.error);

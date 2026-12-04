@@ -108,11 +108,14 @@ ok("vwap matches the tape", bank.vwap === 283.41 && bank.board_rank === 1 && ban
 ok("candle bodies are not inverted", laid.candles.every((cd) => cd.bodyBot >= cd.bodyTop - 0.01 && cd.wickBot >= cd.wickTop - 0.01));
 
 const client = readFileSync(join(root, "lib/board.ts"), "utf8");
-ok("key comes from the env slot", client.includes("EXPO_PUBLIC_BOARD_KEY"));
-ok("requests send the board header", client.includes("X-Board-Key"));
-ok("no key literal is committed in the client", !/X-Board-Key":\s*"[^"]+"/.test(client));
+ok("board url stays configurable", client.includes("EXPO_PUBLIC_BOARD_URL") && client.includes("https://168-144-220-111.sslip.io"));
+ok("the board client sends no key", !client.includes("X-Board-Key") && !client.includes("EXPO_PUBLIC_BOARD_KEY") && !client.includes("SecureStore"));
 const example = readFileSync(join(root, ".env.example"), "utf8");
-ok("env example has both placeholders", example.includes("EXPO_PUBLIC_BOARD_URL") && example.includes("EXPO_PUBLIC_BOARD_KEY="));
+ok("env example keeps the url and drops the key", example.includes("EXPO_PUBLIC_BOARD_URL") && !example.includes("BOARD_KEY"));
+const tabs = readFileSync(join(root, "app/(tabs)/_layout.tsx"), "utf8");
+ok("live is not a bottom tab", !tabs.includes('label: "Live"') && tabs.includes('label: "Research"'));
+const research = readFileSync(join(root, "app/(tabs)/research.tsx"), "utf8");
+ok("research opens the live board", research.includes("Live Board") && research.includes("/research/live-board") && research.includes("Live F&O strength funnel"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
