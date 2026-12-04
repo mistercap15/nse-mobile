@@ -4,6 +4,7 @@ import { Tabs } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { TabBar, type TabMeta } from "@/components/TabBar";
 import { HomeHeaderTitle } from "@/components/HeaderTitle";
+import { LiveHeaderTitle } from "@/components/liveboard/LiveHeaderTitle";
 import { APP_TITLE } from "@/lib/developer";
 import { useColors, useIsDark } from "@/lib/theme";
 import { useAppStore } from "@/lib/store";
@@ -13,13 +14,14 @@ import { useUpstoxForegroundRefresh } from "@/components/ConnectionBanner";
 // Research, plus About for app info and settings.
 const TABS: Record<string, TabMeta & { header: string }> = {
   index:    { label: "Home",     header: APP_TITLE,      active: "home",           inactive: "home-outline" },
+  live:     { label: "Live",     header: "Live Board",   active: "pulse",          inactive: "pulse-outline" },
   rankings: { label: "Rankings", header: "Rankings",     active: "podium",         inactive: "podium-outline" },
   setups:   { label: "Setups",   header: "Trade Setups", active: "flash",          inactive: "flash-outline" },
   research: { label: "Research", header: "Research",     active: "analytics",      inactive: "analytics-outline" },
   about:    { label: "About",    header: "About",        active: "person-circle",  inactive: "person-circle-outline" },
 };
 
-const ORDER = ["index", "rankings", "setups", "research", "about"] as const;
+const ORDER = ["index", "live", "rankings", "setups", "research", "about"] as const;
 
 export default function TabLayout() {
   const c = useColors();
@@ -55,10 +57,12 @@ export default function TabLayout() {
           name={name}
           options={{
             title: TABS[name].label,
-            // Home carries the app name + byline; the rest are plain labels.
+            // Home carries the app name; Live carries the live dot. The rest are plain labels.
             ...(name === "index"
               ? { headerTitle: () => <HomeHeaderTitle />, headerTitleAlign: "center" as const }
-              : { headerTitle: TABS[name].header }),
+              : name === "live"
+                ? { headerTitle: () => <LiveHeaderTitle />, headerTitleAlign: "center" as const }
+                : { headerTitle: TABS[name].header }),
           }}
         />
       ))}
