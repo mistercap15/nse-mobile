@@ -21,7 +21,8 @@ import {
   vwapBadge,
   type OiTone,
 } from "@/lib/boardGeometry";
-import { boardErrorInfo, cachedBoard, cachedFlow, useLiveBoard, type BoardRow } from "@/lib/board";
+import { boardErrorInfo, cachedBoard, cachedFlow, cachedZonesBoard, useLiveBoard, useZonesBoard, type BoardRow } from "@/lib/board";
+import { zoneChipText } from "@/lib/zones";
 import { num, pct } from "@/lib/format";
 import {
   Radius,
@@ -117,10 +118,14 @@ function PickCard({
   row,
   side,
   onOpen,
+  zoneText,
+  setup,
 }: {
   row: BoardRow;
   side: "bullish" | "bearish";
   onOpen: (symbol: string) => void;
+  zoneText?: string | null;
+  setup?: boolean;
 }) {
   const c = useColors();
   const color = side === "bullish" ? c.green : c.red;
@@ -149,11 +154,11 @@ function PickCard({
         <View style={{ marginTop: 8 }}>
           <StrengthBar strength={row.strength} color={color} />
         </View>
-        {row.oi_tag ? (
-          <View style={{ marginTop: 8, alignSelf: "flex-start" }}>
-            <Badge text={row.oi_tag} color={toneColor(c, tone)} small />
-          </View>
-        ) : null}
+        <View style={[styles.tags, { marginTop: 8 }]}>
+          {row.oi_tag ? <Badge text={row.oi_tag} color={toneColor(c, tone)} small /> : null}
+          {zoneText ? <Badge text={zoneText} color={c.accent} small /> : null}
+          {setup ? <Badge text="Setup" color={c.amber} small /> : null}
+        </View>
       </View>
     </Card>
     </Pressable>
@@ -165,11 +170,13 @@ function PickStrip({
   rows,
   side,
   onOpen,
+  zoneFor,
 }: {
   title: string;
   rows: BoardRow[];
   side: "bullish" | "bearish";
   onOpen: (symbol: string) => void;
+  zoneFor: (symbol: string) => { text: string | null; setup: boolean };
 }) {
   const c = useColors();
   if (!rows.length) return null;
@@ -179,9 +186,19 @@ function PickStrip({
       <View style={{ height: Spacing.sm }} />
       <FadingScrollRow background={c.bg}>
         <View style={{ flexDirection: "row", gap: 10, paddingRight: 4 }}>
-          {rows.slice(0, 3).map((row) => (
-            <PickCard key={row.symbol} row={row} side={side} onOpen={onOpen} />
-          ))}
+          {rows.slice(0, 3).map((row) => {
+            const zone = zoneFor(row.symbol);
+            return (
+              <PickCard
+                key={row.symbol}
+                row={row}
+                side={side}
+                onOpen={onOpen}
+                zoneText={zone.text}
+                setup={zone.setup}
+              />
+            );
+          })}
         </View>
       </FadingScrollRow>
     </View>
@@ -194,12 +211,16 @@ function BoardRowCard({
   spark,
   side,
   onOpen,
+  zoneText,
+  setup,
 }: {
   row: BoardRow;
   shift: number;
   spark: (number | null)[] | undefined;
   side: "bullish" | "bearish";
   onOpen: (symbol: string) => void;
+  zoneText?: string | null;
+  setup?: boolean;
 }) {
   const c = useColors();
   const reduced = useReducedMotion();
@@ -282,6 +303,8 @@ function BoardRowCard({
             </View>
             <View style={[styles.tags, { marginTop: 6 }]}>
               {row.oi_tag ? <Badge text={row.oi_tag} color={toneColor(c, tone)} small /> : null}
+              {zoneText ? <Badge text={zoneText} color={c.accent} small /> : null}
+              {setup ? <Badge text="Setup" color={c.amber} small /> : null}
               {vwap ? (
                 <Badge text={vwap} color={row.vwap_pos === "above" ? c.green : row.vwap_pos === "below" ? c.red : c.dim} small />
               ) : null}
@@ -307,7 +330,9 @@ function BoardRowCard({
 export function LiveBoardScreen() {
   const c = useColors();
   const [chartSymbol, setChartSymbol] = useState<string | null>(null);
-  const { board, flow, polling } = useLiveBoard(chartSymbol == null);
+  const boardEngaged = chartSymbol == null;
+  const { board, flow, polling } = useLiveBoard(boardEngaged);
+  const zonesQuery = useZonesBoard(boardEngaged);
   const openChart = (symbol: string) => {
     pauseFunnelNow();
     setChartSymbol(symbol);
@@ -316,6 +341,15 @@ export function LiveBoardScreen() {
   const [sector, setSector] = useState("All");
 
   const snapshot = board.data ?? cachedBoard();
+  const zonesSnapshot = zonesQuery.data ?? cachedZonesBoard();
+  const zoneBySymbol = useMemo(() => {
+    const map = new Map<string, { text: string | null; setup: boolean }>();
+    for (const row of zonesSnapshot?.symbols ?? []) {
+      map.set(row.symbol, { text: zoneChipText(row.nearest_zone), setup: row.entry_flag });
+    }
+    return map;
+  }, [zonesSnapshot]);
+  const zoneFor = (symbol: string) => zoneBySymbol.get(symbol) ?? { text: null, setup: false };
   const flowSnapshot = flow.data ?? cachedFlow();
 
   useEffect(() => {
@@ -430,8 +464,8 @@ export function LiveBoardScreen() {
           />
         </View>
 
-        <PickStrip title="Bullish picks" rows={data.picks.bullish} side="bullish" onOpen={openChart} />
-        <PickStrip title="Bearish picks" rows={data.picks.bearish} side="bearish" onOpen={openChart} />
+        <PickStrip title="Bullish picks" rows={data.picks.bullish} side="bullish" onOpen={openChart} zoneFor={zoneFor} />
+        <PickStrip title="Bearish picks" rows={data.picks.bearish} side="bearish" onOpen={openChart} zoneFor={zoneFor} />
 
         <View style={{ marginTop: Spacing.lg }}>
           <FadingScrollRow background={c.bg}>
@@ -479,6 +513,8 @@ export function LiveBoardScreen() {
                 spark={paths.get(row.symbol)}
                 side={side === "all" ? ((row.strength ?? 0) >= 0 ? "bullish" : "bearish") : side}
                 onOpen={openChart}
+                zoneText={zoneFor(row.symbol).text}
+                setup={zoneFor(row.symbol).setup}
               />
             ))
           ) : (

@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "@react-navigation/native";
 import { flowPollIntervalMs, pollIntervalMs, type FlowPath } from "./boardGeometry";
+import type { LiquidityLevel, NearestZone, PriceZone, StructureMark, ZoneEntry } from "./zones";
 
 // Live Board is a separate host from the NSE dashboard. The board is public;
 // the PIN session is only for the dashboard and is never sent here.
@@ -186,6 +187,49 @@ export function fetchSymbol(symbol: string): Promise<SymbolPayload> {
   return boardFetch<SymbolPayload>(`/api/symbol/${encodeURIComponent(symbol)}`);
 }
 
+export interface ZonesBoardRow {
+  symbol: string;
+  side: string;
+  rank: number;
+  ltp: number | null;
+  nearest_zone: NearestZone | null;
+  entry_flag: boolean;
+  entry: ZoneEntry | null;
+}
+
+export interface ZonesBoardPayload {
+  asof?: string;
+  symbols: ZonesBoardRow[];
+}
+
+export interface SymbolZonesPayload {
+  symbol: string;
+  ltp: number | null;
+  candles_5m: { t: string; o: number; h: number; l: number; c: number }[];
+  order_blocks: PriceZone[];
+  fvgs: PriceZone[];
+  liquidity: LiquidityLevel[];
+  structure: StructureMark[];
+  entry_flag: boolean;
+  entry: ZoneEntry | null;
+}
+
+export function fetchZonesBoard(): Promise<ZonesBoardPayload> {
+  return boardFetch<ZonesBoardPayload>("/api/zones/board", { tf: "5m" });
+}
+
+export function fetchSymbolZones(symbol: string): Promise<SymbolZonesPayload> {
+  return boardFetch<SymbolZonesPayload>(`/api/zones/${encodeURIComponent(symbol)}`, { tf: "5m" });
+}
+
+const ZONES_POLL_MS = 60_000;
+let memoryZones: ZonesBoardPayload | undefined;
+const memorySymbolZones = new Map<string, SymbolZonesPayload>();
+
+export function cachedZonesBoard(): ZonesBoardPayload | undefined {
+  return memoryZones;
+}
+
 function useAppActive(): boolean {
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
@@ -267,6 +311,50 @@ export function useLiveBoard(engaged = true) {
   const enabled = focused && appActive && engaged;
   const { board, flow } = useBoardPolling(enabled);
   return { board, flow, polling: enabled };
+}
+
+/** Zone chips for the ranked names. At most once a minute, and never a fresh loader. */
+export function useZonesBoard(engaged = true) {
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const polling = focused && appActive && engaged;
+  return useQuery({
+    queryKey: ["live-board", "zones-board"],
+    queryFn: async () => {
+      const next = await fetchZonesBoard();
+      memoryZones = next;
+      return next;
+    },
+    enabled: true,
+    staleTime: ZONES_POLL_MS,
+    gcTime: BOARD_GC_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => memoryZones,
+    refetchInterval: polling ? ZONES_POLL_MS : false,
+  });
+}
+
+export function useSymbolZones(symbol: string) {
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const enabled = focused && appActive && symbol.length > 0;
+  return useQuery({
+    queryKey: ["live-board", "zones", symbol],
+    queryFn: async () => {
+      const next = await fetchSymbolZones(symbol);
+      memorySymbolZones.set(symbol, next);
+      return next;
+    },
+    enabled,
+    staleTime: ZONES_POLL_MS,
+    gcTime: BOARD_GC_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    placeholderData: () => memorySymbolZones.get(symbol),
+    refetchInterval: enabled ? ZONES_POLL_MS : false,
+  });
 }
 
 export function useBoardSymbol(symbol: string) {
