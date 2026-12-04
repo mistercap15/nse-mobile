@@ -86,18 +86,18 @@ function funnelSvg(theme, width, travel = 0.42) {
     const color = curve.side === "bullish" ? theme.green : theme.red;
     return `<path d="${curve.d}" stroke="${color}" stroke-opacity="0.85" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   }).join("");
-  const movers = model.lines.filter((line) => line.top && line.tone !== "flat" && line.flow && line.flow.length > 2);
-  const dots = movers.map((line, i) => {
-    const pts = line.flow;
-    const t = (travel + i / movers.length) % 1;
-    const idx = Math.round(t * (pts.length - 1));
-    const pt = pts[idx];
-    const bead = line.tone === "down"
-      ? (dark ? { fill: "#B91C1C", rim: "#FCA5A5" } : { fill: "#991B1B", rim: "#B91C1C" })
-      : (dark ? { fill: "#15803D", rim: "#4ADE80" } : { fill: "#14532D", rim: "#15803D" });
-    const cx = pt.x.toFixed(1);
-    const cy = pt.y.toFixed(1);
-    return `<circle cx="${cx}" cy="${cy}" r="3.1" fill="${bead.rim}"/><circle cx="${cx}" cy="${cy}" r="2.1" fill="${bead.fill}"/>`;
+  const pulses = model.lines.filter((line) => line.pulse && line.tone !== "flat").map((line) => {
+    const pulse = line.pulse;
+    const head = line.top ? 18 : 14;
+    const t = (travel * pulse.speed + pulse.phase) % 1;
+    const offset = -t * (pulse.length + head);
+    const color = line.tone === "down" ? (dark ? "#FCA5A5" : "#EF4444") : (dark ? "#86EFAC" : "#22C55E");
+    const gap = Math.ceil(pulse.length);
+    const tail = line.top
+      ? `<path d="${pulse.d}" stroke="${color}" stroke-opacity="0.4" stroke-width="1.75" stroke-linecap="round" fill="none" stroke-dasharray="36 ${gap}" stroke-dashoffset="${offset + 18}"/>`
+      : "";
+    const streak = `<path d="${pulse.d}" stroke="${color}" stroke-opacity="${line.top ? 1 : 0.8}" stroke-width="${line.top ? 1.55 : 1.25}" stroke-linecap="round" fill="none" stroke-dasharray="${head} ${gap}" stroke-dashoffset="${offset}"/>`;
+    return tail + streak;
   }).join("");
   const x = model.pill.x + model.pill.w;
   const bracket =
@@ -111,7 +111,7 @@ function funnelSvg(theme, width, travel = 0.42) {
   const pill =
     `<rect x="${model.pill.x}" y="${model.pill.y}" width="${model.pill.w}" height="${model.pill.h}" rx="8" fill="${theme.card}" stroke="${theme.hair}"/>` +
     `<text x="${model.pill.x + model.pill.w / 2}" y="${model.pill.y + 15}" font-size="10" font-weight="700" fill="${theme.text}" text-anchor="middle">${esc(model.label)}</text>`;
-  return `<svg width="${width}" height="${model.height}" viewBox="0 0 ${width} ${model.height}">${lines}${curves}${dots}${bracket}${cards}${pill}</svg>`;
+  return `<svg width="${width}" height="${model.height}" viewBox="0 0 ${width} ${model.height}">${lines}${curves}${pulses}${bracket}${cards}${pill}</svg>`;
 }
 
 function spark(symbol, up, theme) {
@@ -304,8 +304,8 @@ mkdirSync(shotDir, { recursive: true });
 const pages = {
   "research-dark": researchPage("dark"),
   "research-light": researchPage("light"),
-  "beads-mid-dark": boardPage("dark", "hero", 0.5),
-  "beads-mid-light": boardPage("light", "hero", 0.5),
+  "pulse-mid-dark": boardPage("dark", "hero", 0.48),
+  "pulse-mid-light": boardPage("light", "hero", 0.48),
   "flow-frame-1": boardPage("dark", "hero", 0.08),
   "flow-frame-2": boardPage("dark", "hero", 0.33),
   "flow-frame-3": boardPage("dark", "hero", 0.58),

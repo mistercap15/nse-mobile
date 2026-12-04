@@ -130,7 +130,13 @@ const hrefUses = screen.split("boardSymbolHref(").length - 1;
 ok("pick cards and rows both navigate with boardSymbolHref", hrefUses >= 2);
 ok("returning does not refetch the board just because it focused", client.includes("refetchOnMount: false") && client.includes("placeholderData"));
 const funnelSrc = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
-ok("flow beads are deep green and red", funnelSrc.includes("#15803D") && funnelSrc.includes("#B91C1C") && !funnelSrc.includes("#F8FAFC"));
+ok("current is a dash along the line, not a bead", funnelSrc.includes("strokeDasharray") && !funnelSrc.includes("beadColors") && !funnelSrc.includes("#F8FAFC"));
+ok("green and red lines carry a pulse, grey lines do not", (() => {
+  const up = funnel.lines.find((line) => line.tone === "up");
+  const down = funnel.lines.find((line) => line.tone === "down");
+  const flat = funnel.lines.find((line) => line.tone === "flat");
+  return up?.pulse && down?.pulse && up.pulse.phase !== down.pulse.phase && up.pulse.length > 20 && !flat?.pulse && up.top && up.pulse.speed > (funnel.lines.find((line) => line.tone === "up" && !line.top)?.pulse.speed ?? 99);
+})());
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

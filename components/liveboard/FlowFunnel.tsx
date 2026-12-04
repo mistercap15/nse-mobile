@@ -1,73 +1,72 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import { Animated, Easing, PixelRatio, StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
-import Reanimated, { useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
+import Reanimated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedProps,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import {
   FUNNEL_HEIGHT,
   buildFunnel,
   type FlowPath,
   type FunnelLine,
-  type Pt,
+  type FunnelPulse,
 } from "@/lib/boardGeometry";
 import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
-// Ordered fan on the left, named curves on the right. Strokes are static
-// vectors. The only per-frame work is a handful of native-driver dots, plus
-// a short UI-thread slide when a name changes rank.
+// Ordered fan on the left, named curves on the right. A short dash rides each
+// green and red thread. One shared clock drives every offset on the UI thread.
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
+const PULSE_PATH_CAP = 70;
 
-function beadColors(tone: "up" | "down", isDark: boolean): { fill: string; rim: string } {
-  if (tone === "up") {
-    return isDark ? { fill: "#15803D", rim: "#4ADE80" } : { fill: "#14532D", rim: "#15803D" };
-  }
-  return isDark ? { fill: "#B91C1C", rim: "#FCA5A5" } : { fill: "#991B1B", rim: "#B91C1C" };
+function pulseTint(tone: "up" | "down", isDark: boolean): string {
+  if (tone === "up") return isDark ? "#86EFAC" : "#22C55E";
+  return isDark ? "#FCA5A5" : "#EF4444";
 }
 
-function TravelDot({
-  points,
-  clock,
-  phase,
-  fill,
-  rim,
+function PulseStroke({
+  pulse,
+  head,
+  color,
+  width,
   opacity,
+  trail,
+  clock,
 }: {
-  points: Pt[];
-  clock: Animated.Value;
-  phase: number;
-  fill: string;
-  rim: string;
-  opacity: Animated.Value;
+  pulse: FunnelPulse;
+  head: number;
+  color: string;
+  width: number;
+  opacity: number;
+  /** Extra offset so a longer dash sits behind the head. */
+  trail: number;
+  clock: SharedValue<number>;
 }) {
-  const style = useMemo(() => {
-    const local = Animated.modulo(Animated.add(clock, phase), 1);
-    const last = Math.max(points.length - 1, 1);
-    const inputRange = points.map((_, i) => i / last);
-    return {
-      opacity,
-      transform: [
-        {
-          translateX: local.interpolate({
-            inputRange,
-            outputRange: points.map((p) => p.x),
-            extrapolate: "clamp",
-          }),
-        },
-        {
-          translateY: local.interpolate({
-            inputRange,
-            outputRange: points.map((p) => p.y),
-            extrapolate: "clamp",
-          }),
-        },
-      ],
-    };
-  }, [clock, opacity, phase, points]);
-
+  const { length, phase, speed, d } = pulse;
+  const gap = Math.ceil(length);
+  const animatedProps = useAnimatedProps(() => {
+    const t = (clock.value * speed + phase) % 1;
+    // Negative offset walks the dash from the left edge toward the cards.
+    const offset = -t * (length + head) + trail;
+    return { strokeDashoffset: offset };
+  });
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.dot, { backgroundColor: fill, borderColor: rim, marginLeft: -3, marginTop: -3 }, style]}
+    <AnimatedPath
+      d={d}
+      stroke={color}
+      strokeWidth={width}
+      strokeOpacity={opacity}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={`${head} ${gap}`}
+      fill="none"
+      animatedProps={animatedProps}
     />
   );
 }
@@ -158,41 +157,33 @@ export function FlowFunnel({
     [width, series, universe, shortlist, bullishKey, bearishKey, pixelRatio],
   );
 
-  const clock = useRef(new Animated.Value(0)).current;
-  const shown = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (width <= 0) return;
-    if (reduced) {
-      shown.setValue(1);
-      return;
-    }
-    shown.setValue(0);
-    Animated.timing(shown, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [reduced, shown, width]);
+  const clock = useSharedValue(0);
 
   useEffect(() => {
     if (!active || reduced || width <= 0) {
-      clock.stopAnimation();
+      cancelAnimation(clock);
       return;
     }
-    clock.setValue(0);
-    const loop = Animated.loop(
-      Animated.timing(clock, {
-        toValue: 1,
-        duration: 3200,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
+    clock.value = 0;
+    clock.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(clock);
   }, [active, clock, reduced, width]);
 
   const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
-  const particles = reduced
-    ? []
-    : model.lines.filter((line) => line.top && line.tone !== "flat" && line.flow && line.flow.length > 2);
+  const pulses = useMemo(() => {
+    if (reduced) return [] as { line: FunnelLine; tail: boolean }[];
+    const colored = model.lines.filter((line) => line.pulse && line.tone !== "flat");
+    const ordered = [...colored.filter((line) => line.top), ...colored.filter((line) => !line.top)];
+    const slots: { line: FunnelLine; tail: boolean }[] = [];
+    let used = 0;
+    for (const line of ordered) {
+      if (used >= PULSE_PATH_CAP) break;
+      const tail = line.top && used + 2 <= PULSE_PATH_CAP;
+      slots.push({ line, tail });
+      used += tail ? 2 : 1;
+    }
+    return slots;
+  }, [model.lines, reduced]);
 
   return (
     <View
@@ -231,6 +222,37 @@ export function FlowFunnel({
               strokeLinecap="round"
               fill="none"
             />
+            {pulses.map(({ line, tail }) => {
+              const tone = line.tone === "down" ? "down" : "up";
+              const color = pulseTint(tone, isDark);
+              const pulse = line.pulse;
+              if (!pulse) return null;
+              const head = line.top ? 18 : 14;
+              return (
+                <React.Fragment key={`pulse-${line.symbol}`}>
+                  {tail ? (
+                    <PulseStroke
+                      pulse={pulse}
+                      head={36}
+                      color={color}
+                      width={1.75}
+                      opacity={0.4}
+                      trail={18}
+                      clock={clock}
+                    />
+                  ) : null}
+                  <PulseStroke
+                    pulse={pulse}
+                    head={head}
+                    color={color}
+                    width={line.top ? 1.55 : 1.25}
+                    opacity={line.top ? 0.95 : 0.7}
+                    trail={0}
+                    clock={clock}
+                  />
+                </React.Fragment>
+              );
+            })}
             {model.curves.map((curve) => (
               <Path
                 key={curve.key}
@@ -291,20 +313,6 @@ export function FlowFunnel({
               );
             })}
           </Svg>
-          {particles.map((line, i) => {
-            const bead = beadColors(line.tone === "down" ? "down" : "up", isDark);
-            return (
-              <TravelDot
-                key={line.symbol}
-                points={line.flow as Pt[]}
-                clock={clock}
-                phase={i / particles.length}
-                fill={bead.fill}
-                rim={bead.rim}
-                opacity={shown}
-              />
-            );
-          })}
         </>
       ) : null}
     </View>
@@ -316,12 +324,5 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     overflow: "hidden",
-  },
-  dot: {
-    position: "absolute",
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    borderWidth: 1,
   },
 });

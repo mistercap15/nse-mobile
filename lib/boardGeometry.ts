@@ -55,8 +55,19 @@ export interface FunnelLine {
   d: string;
   /** Samples along the left fan, start at the left edge and end at the node. */
   points: Pt[];
-  /** Left fan, across the node, then out to that name's card. Null when the line has no particle. */
+  /** Left fan, across the node, then out to that name's card. Set for the top 20. */
   flow: Pt[] | null;
+  /** The moving streak. Null on grey chop lines. */
+  pulse: FunnelPulse | null;
+}
+
+export interface FunnelPulse {
+  d: string;
+  length: number;
+  /** 0–1, stable per symbol so neighbouring threads don't march together. */
+  phase: number;
+  /** Multiplier on the shared clock. Top-20 run faster. */
+  speed: number;
 }
 
 export interface FunnelGeometry {
@@ -226,6 +237,23 @@ function pathFrom(pts: Pt[]): string {
   return d;
 }
 
+function symbolPhase(symbol: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < symbol.length; i++) {
+    h ^= symbol.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+function polyLength(points: Pt[]): number {
+  let n = 0;
+  for (let i = 1; i < points.length; i++) {
+    n += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  }
+  return n;
+}
+
 function crisp(n: number, ratio: number): number {
   const r = ratio > 0 ? ratio : 1;
   return Math.round(n * r) / r;
@@ -328,6 +356,7 @@ function buildFan(args: {
       d: built.d,
       points: built.points,
       flow: null,
+      pulse: null,
     };
   });
 }
@@ -441,14 +470,25 @@ export function buildFunnel(args: {
 
   const rightBySymbol = new Map(curves.map((curve) => [curve.symbol, curve]));
   for (const line of lines) {
-    if (!line.top) continue;
-    const right = rightBySymbol.get(line.symbol);
-    const across: Pt[] = [
-      { x: pill.x + pill.w * 0.35, y: centerY },
-      { x: pill.x + pill.w * 0.7, y: centerY },
-      { x: curveStartX, y: centerY },
-    ];
-    line.flow = right ? [...line.points, ...across, ...right.points] : [...line.points, ...across];
+    if (line.tone === "flat") continue;
+    let pts = line.points;
+    if (line.top) {
+      const right = rightBySymbol.get(line.symbol);
+      const across: Pt[] = [
+        { x: pill.x + pill.w * 0.35, y: centerY },
+        { x: pill.x + pill.w * 0.7, y: centerY },
+        { x: curveStartX, y: centerY },
+      ];
+      pts = right ? [...line.points, ...across, ...right.points] : [...line.points, ...across];
+      line.flow = pts;
+    }
+    const phase = symbolPhase(line.symbol);
+    line.pulse = {
+      d: pathFrom(pts),
+      length: Math.max(1, polyLength(pts)),
+      phase,
+      speed: (line.top ? 1.32 : 0.88) * (0.84 + (1 - phase) * 0.32),
+    };
   }
 
   return {
