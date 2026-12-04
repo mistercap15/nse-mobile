@@ -1,17 +1,21 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Line, Rect, Text as SvgText } from "react-native-svg";
 import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
 import { Badge, Card, ErrorState, KV, Label, Loading, StatCard, StatRow } from "@/components/ui";
 import { boardErrorInfo, useBoardSymbol, useSymbolZones, type SymbolZonesPayload } from "@/lib/board";
-import { CANDLE_CHART_H, layoutIntradayCandles, oiTagTone, statusLine, vwapBadge } from "@/lib/boardGeometry";
+import { layoutIntradayCandles, oiTagTone, statusLine, vwapBadge } from "@/lib/boardGeometry";
 import {
+  chartLevelRows,
   entryBlurb,
   entryTitle,
-  liquidityLabel,
+  liquidityTag,
   selectLiquidity,
   selectStructure,
   selectZones,
+  spreadLabels,
+  zoneChartHeight,
+  zoneEdgeLabel,
   zoneIsDim,
 } from "@/lib/zones";
 import { num, pct } from "@/lib/format";
@@ -67,6 +71,8 @@ function CandleChart({
 }) {
   const c = useColors();
   const isDark = useIsDark();
+  const screenH = useWindowDimensions().height;
+  const chartH = zoneChartHeight(screenH);
   const [width, setWidth] = useState(0);
   const price = zones?.ltp ?? candles[candles.length - 1]?.c ?? 0;
   const drawnZones = useMemo(
@@ -91,10 +97,45 @@ function CandleChart({
   const laid = useMemo(
     () =>
       width > 0
-        ? layoutIntradayCandles(candles, width, CANDLE_CHART_H, { vwap, high, low, extraPrices })
+        ? layoutIntradayCandles(candles, width, chartH, { vwap, high, low, extraPrices })
         : null,
-    [candles, extraPrices, high, low, vwap, width],
+    [candles, chartH, extraPrices, high, low, vwap, width],
   );
+  const edgeLabels = useMemo(() => {
+    if (!laid) return [];
+    return spreadLabels(
+      [
+        ...drawnZones.map((zone) => ({
+          id: `z-${zone.id}`,
+          y: (laid.yAt(zone.top) + laid.yAt(zone.bottom)) / 2,
+          text: zoneEdgeLabel(zone),
+          fill: zone.side === "bearish" ? c.red : c.green,
+        })),
+        ...drawnLevels.map((level) => ({
+          id: `l-${level.id}`,
+          y: laid.yAt(level.price),
+          text: liquidityTag(level.kind, level.swept),
+          fill: c.dim,
+        })),
+      ].filter((item) => item.y >= laid.plotTop - 2 && item.y <= laid.plotBot + 2),
+      13,
+      laid.plotTop + 8,
+      laid.plotBot - 6,
+    );
+  }, [c.dim, c.green, c.red, drawnLevels, drawnZones, laid]);
+  const structureLabels = useMemo(() => {
+    if (!laid) return [];
+    const raw = drawnStructure.flatMap((mark) => {
+      const at = candles.findIndex((cd) => cd.t === mark.t);
+      if (at < 0) return [];
+      const cd = laid.candles[at];
+      if (!cd) return [];
+      const above = cd.wickTop - 12;
+      const y = above >= laid.plotTop + 8 ? above : Math.min(laid.plotBot - 8, cd.wickBot + 14);
+      return [{ id: mark.id, y, text: mark.kind, x: cd.x }];
+    });
+    return spreadLabels(raw, 12, laid.plotTop + 8, laid.plotBot - 6);
+  }, [candles, drawnStructure, laid]);
   const grid = isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.08)";
 
   return (
@@ -104,7 +145,7 @@ function CandleChart({
         setWidth((prev) => (prev === next ? prev : next));
       }}
       style={{
-        height: CANDLE_CHART_H,
+        height: chartH,
         borderRadius: 12,
         borderWidth: 1,
         borderColor: hairline(c, isDark),
@@ -125,7 +166,7 @@ function CandleChart({
               strokeWidth={1}
             />
           ))}
-          {laid.highY != null ? (
+          {laid.highY != null && laid.highY >= laid.plotTop && laid.highY <= laid.plotBot ? (
             <Line
               x1={laid.plotLeft}
               x2={laid.plotRight}
@@ -134,10 +175,10 @@ function CandleChart({
               stroke={c.green}
               strokeWidth={1}
               strokeDasharray="4 4"
-              strokeOpacity={0.7}
+              strokeOpacity={0.55}
             />
           ) : null}
-          {laid.lowY != null ? (
+          {laid.lowY != null && laid.lowY >= laid.plotTop && laid.lowY <= laid.plotBot ? (
             <Line
               x1={laid.plotLeft}
               x2={laid.plotRight}
@@ -146,7 +187,7 @@ function CandleChart({
               stroke={c.red}
               strokeWidth={1}
               strokeDasharray="4 4"
-              strokeOpacity={0.7}
+              strokeOpacity={0.55}
             />
           ) : null}
           {laid.candles.length
@@ -155,48 +196,43 @@ function CandleChart({
                 const origin = at >= 0 ? laid.candles[at] : null;
                 const x = origin ? origin.x - laid.bodyWidth / 2 : laid.plotLeft;
                 const y = laid.yAt(zone.top);
-                const h = Math.max(2, laid.yAt(zone.bottom) - y);
-                const bull = zone.side !== "bearish";
-                const color = bull ? c.green : c.red;
+                const bot = laid.yAt(zone.bottom);
+                const h = Math.max(2, bot - y);
+                const color = zone.side === "bearish" ? c.red : c.green;
                 const fvg = zone.kind === "fvg";
                 const dim = zoneIsDim(zone);
+                const width = Math.max(0, laid.plotRight - x);
                 return (
-                  <Rect
-                    key={zone.id}
-                    x={x}
-                    y={y}
-                    width={Math.max(0, laid.plotRight - x)}
-                    height={h}
-                    fill={color}
-                    fillOpacity={fvg ? (dim ? 0.05 : 0.09) : dim ? 0.06 : 0.16}
-                    stroke={color}
-                    strokeOpacity={fvg ? 0.45 : 0.3}
-                    strokeDasharray={fvg ? "3 3" : undefined}
-                    strokeWidth={1}
-                  />
+                  <React.Fragment key={zone.id}>
+                    <Rect
+                      x={x}
+                      y={y}
+                      width={width}
+                      height={h}
+                      fill={color}
+                      fillOpacity={dim ? 0.05 : fvg ? 0.08 : 0.14}
+                    />
+                    <Line x1={x} x2={x + width} y1={y} y2={y} stroke={color} strokeOpacity={dim ? 0.45 : 0.9} strokeWidth={1} />
+                    <Line x1={x} x2={x + width} y1={bot} y2={bot} stroke={color} strokeOpacity={dim ? 0.45 : 0.9} strokeWidth={1} />
+                  </React.Fragment>
                 );
               })
             : null}
           {drawnLevels.map((level) => {
             const y = laid.yAt(level.price);
             if (y < laid.plotTop - 4 || y > laid.plotBot + 4) return null;
-            const label = liquidityLabel(level.kind);
             return (
-              <React.Fragment key={level.id}>
-                <Line
-                  x1={laid.plotLeft}
-                  x2={laid.plotRight}
-                  y1={y}
-                  y2={y}
-                  stroke={c.soft}
-                  strokeWidth={1}
-                  strokeDasharray="3 3"
-                  strokeOpacity={level.swept ? 0.35 : 0.7}
-                />
-                <SvgText x={laid.plotRight + 4} y={y + 3} fontSize={8} fill={c.dim}>
-                  {level.swept ? `${label} swept` : label}
-                </SvgText>
-              </React.Fragment>
+              <Line
+                key={level.id}
+                x1={laid.plotLeft}
+                x2={laid.plotRight}
+                y1={y}
+                y2={y}
+                stroke={c.soft}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                strokeOpacity={level.swept ? 0.35 : 0.65}
+              />
             );
           })}
           {laid.vwapY != null ? (
@@ -225,21 +261,20 @@ function CandleChart({
             );
           })}
           {laid.axis.map((mark) => (
-            <SvgText key={`a-${mark.text}`} x={laid.plotRight + 6} y={mark.y + 3} fontSize={10} fill={c.dim}>
+            <SvgText key={`a-${mark.text}`} x={laid.width - 4} y={mark.y + 3} fontSize={9} fill={c.dim} textAnchor="end">
               {mark.text}
             </SvgText>
           ))}
-          {drawnStructure.map((mark) => {
-            const at = candles.findIndex((cd) => cd.t === mark.t);
-            if (at < 0) return null;
-            const x = laid.candles[at]?.x ?? laid.plotLeft;
-            const y = Math.max(laid.plotTop + 8, laid.yAt(mark.price) - 8);
-            return (
-              <SvgText key={mark.id} x={x} y={y} fontSize={8} fontWeight="700" fill={c.soft} textAnchor="middle">
-                {mark.kind}
-              </SvgText>
-            );
-          })}
+          {edgeLabels.map((label) => (
+            <SvgText key={label.id} x={laid.plotRight + 4} y={label.y + 3} fontSize={9} fill={label.fill}>
+              {label.text}
+            </SvgText>
+          ))}
+          {structureLabels.map((mark) => (
+            <SvgText key={mark.id} x={mark.x} y={mark.y} fontSize={8} fill={c.soft} textAnchor="middle">
+              {mark.text}
+            </SvgText>
+          ))}
           {laid.dates.map((d) => (
             <SvgText key={d.label + d.anchor} x={d.x} y={laid.height - 6} fontSize={10} fill={c.dim} textAnchor={d.anchor}>
               {d.label}
@@ -251,19 +286,55 @@ function CandleChart({
   );
 }
 
+function SetupRow({ label, value, color }: { label: string; value: string; color?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingVertical: 6 }}>
+      <Text style={{ color: c.dim, fontSize: 12, fontWeight: "700" }}>{label}</Text>
+      <Text style={{ color: color ?? c.text, fontSize: 20, fontWeight: "800", ...Type.numeric }}>{value}</Text>
+    </View>
+  );
+}
+
 function SetupCard({ entry }: { entry: NonNullable<SymbolZonesPayload["entry"]> }) {
   const c = useColors();
   const sideColor = entry.side === "bearish" ? c.red : c.green;
+  const side = entry.side === "bearish" ? "Bearish" : "Bullish";
   return (
     <Card stripe={sideColor} style={{ marginTop: Spacing.md, padding: Spacing.md }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{entryTitle(entry)}</Text>
-        <Badge text={entry.side === "bearish" ? "Bearish" : "Bullish"} color={sideColor} small />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", flex: 1 }}>{entryTitle(entry)}</Text>
+        <Badge text={side} color={sideColor} />
       </View>
-      <Text style={{ color: c.soft, fontSize: 12, lineHeight: 17, marginTop: 8 }}>
-        {`Entry ${num(entry.entry, 2)} · Stop ${num(entry.stop, 2)} · Target ${num(entry.target, 2)} · R:R ${entry.rr.toFixed(1)}`}
-      </Text>
-      <Text style={{ color: c.dim, fontSize: 12, lineHeight: 17, marginTop: 6 }}>{entryBlurb(entry)}</Text>
+      <View style={{ marginTop: 8 }}>
+        <SetupRow label="Entry" value={num(entry.entry, 2)} />
+        <SetupRow label="Stop" value={num(entry.stop, 2)} color={c.red} />
+        <SetupRow label="Target" value={num(entry.target, 2)} color={c.green} />
+        <SetupRow label="R:R" value={entry.rr.toFixed(1)} color={sideColor} />
+      </View>
+      <Text style={{ color: c.dim, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{entryBlurb(entry)}</Text>
+    </Card>
+  );
+}
+
+function LevelsList({ rows }: { rows: { id: string; label: string; detail: string; distance: string }[] }) {
+  const c = useColors();
+  if (!rows.length) return null;
+  return (
+    <Card style={{ marginTop: Spacing.md, padding: Spacing.md }}>
+      <Label>Levels</Label>
+      <View style={{ marginTop: 8 }}>
+        {rows.map((row) => (
+          <View
+            key={row.id}
+            style={{ flexDirection: "row", alignItems: "baseline", paddingVertical: 5, gap: 8 }}
+          >
+            <Text style={{ color: c.soft, fontSize: 12, fontWeight: "800", width: 72 }}>{row.label}</Text>
+            <Text style={{ color: c.text, fontSize: 13, fontWeight: "700", flex: 1, ...Type.numeric }}>{row.detail}</Text>
+            <Text style={{ color: c.dim, fontSize: 12, fontWeight: "700", ...Type.numeric }}>{row.distance}</Text>
+          </View>
+        ))}
+      </View>
     </Card>
   );
 }
@@ -362,6 +433,19 @@ export function SymbolDetail({ symbol }: { symbol: string }) {
       </View>
 
       {zones?.entry_flag && zones.entry ? <SetupCard entry={zones.entry} /> : null}
+      {zones ? (
+        <LevelsList
+          rows={chartLevelRows(
+            selectZones(
+              [...(zones.order_blocks ?? []), ...(zones.fvgs ?? [])],
+              zones.ltp ?? quote?.ltp ?? 0,
+              showAll,
+            ),
+            selectLiquidity(zones.liquidity ?? [], zones.ltp ?? quote?.ltp ?? 0, showAll),
+            zones.ltp ?? quote?.ltp ?? 0,
+          )}
+        />
+      ) : null}
 
       <View style={{ marginTop: Spacing.md }}>
         <StatRow>

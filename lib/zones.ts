@@ -54,6 +54,12 @@ export interface NearestZone {
 
 const NEAREST = 2;
 
+/** About 58% of the phone, inside the 55–60% band Khilan asked for. */
+export function zoneChartHeight(screenHeight: number): number {
+  const h = Number.isFinite(screenHeight) && screenHeight > 0 ? screenHeight : 800;
+  return Math.round(h * 0.58);
+}
+
 export function zoneIsHidden(zone: PriceZone): boolean {
   if (zone.invalidated || zone.status === "invalidated") return true;
   if (zone.filled || zone.status === "filled") return true;
@@ -92,11 +98,24 @@ export function selectZones(zones: PriceZone[], price: number, showAll: boolean)
 }
 
 export function selectLiquidity(levels: LiquidityLevel[], price: number, showAll: boolean): LiquidityLevel[] {
-  if (showAll) return levels;
+  if (showAll) return dedupeLevels(levels);
   const above = levels.filter((level) => level.price > price).sort((a, b) => a.price - b.price).slice(0, NEAREST);
   const below = levels.filter((level) => level.price < price).sort((a, b) => b.price - a.price).slice(0, NEAREST);
   const on = levels.filter((level) => level.price === price);
-  return [...on, ...above, ...below];
+  // Swept levels further than these two-a-side stay off the chart until All zones.
+  return dedupeLevels([...on, ...above, ...below]);
+}
+
+function dedupeLevels(levels: LiquidityLevel[]): LiquidityLevel[] {
+  const seen = new Set<string>();
+  const out: LiquidityLevel[] = [];
+  for (const level of levels) {
+    const key = `${level.kind}:${level.price.toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(level);
+  }
+  return out;
 }
 
 export function selectStructure(marks: StructureMark[], showAll: boolean): StructureMark[] {
@@ -129,12 +148,90 @@ export function liquidityLabel(kind: string): string {
     case "equal_lows":
       return "EQL";
     case "swing_high":
-      return "H";
+      return "SwH";
     case "swing_low":
-      return "L";
+      return "SwL";
     default:
       return kind.slice(0, 3).toUpperCase();
   }
+}
+
+/** Short label, with a check when the level has been swept. */
+export function liquidityTag(kind: string, swept: boolean): string {
+  const label = liquidityLabel(kind);
+  return swept ? `${label} ✓` : label;
+}
+
+export function zoneEdgeLabel(zone: { kind: string; side: string }): string {
+  if (zone.kind === "fvg") return "FVG";
+  return zone.side === "bearish" ? "Bear OB" : "Bull OB";
+}
+
+export interface PlacedLabel {
+  id: string;
+  y: number;
+  text?: string;
+}
+
+/** Push labels apart so a cluster (several swept levels) does not pile up. */
+export function spreadLabels<T extends PlacedLabel>(items: T[], minGap: number, top: number, bottom: number): T[] {
+  const sorted = [...items].sort((a, b) => a.y - b.y);
+  const ys = sorted.map((item) => item.y);
+  for (let i = 1; i < ys.length; i += 1) {
+    if (ys[i] - ys[i - 1] < minGap) ys[i] = ys[i - 1] + minGap;
+  }
+  if (ys.length && ys[ys.length - 1] > bottom) {
+    const shift = ys[ys.length - 1] - bottom;
+    for (let i = 0; i < ys.length; i += 1) ys[i] -= shift;
+  }
+  if (ys.length && ys[0] < top) {
+    const shift = top - ys[0];
+    for (let i = 0; i < ys.length; i += 1) ys[i] += shift;
+  }
+  return sorted.map((item, i) => ({ ...item, y: ys[i] }));
+}
+
+function formatZonePrice(n: number): string {
+  const digits = Math.abs(n) >= 1000 ? 1 : 2;
+  return n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function distanceText(price: number, gap: number): string {
+  if (!Number.isFinite(price) || price === 0) return "—";
+  if (gap <= 0) return "in";
+  const pct = (gap / Math.abs(price)) * 100;
+  return `${pct < 0.1 ? pct.toFixed(2) : pct.toFixed(1)}%`;
+}
+
+export interface ChartLevelRow {
+  id: string;
+  label: string;
+  detail: string;
+  distance: string;
+}
+
+/** Nearest zones and liquidity, for the list under the chart. */
+export function chartLevelRows(zones: PriceZone[], levels: LiquidityLevel[], price: number): ChartLevelRow[] {
+  const rows: ChartLevelRow[] = [];
+  for (const zone of zones) {
+    const inside = zone.bottom <= price && price <= zone.top;
+    const gap = inside ? 0 : price > zone.top ? price - zone.top : zone.bottom - price;
+    rows.push({
+      id: zone.id,
+      label: zoneEdgeLabel(zone),
+      detail: `${formatZonePrice(zone.bottom)} – ${formatZonePrice(zone.top)}`,
+      distance: distanceText(price, gap),
+    });
+  }
+  for (const level of levels) {
+    rows.push({
+      id: level.id,
+      label: liquidityTag(level.kind, level.swept),
+      detail: formatZonePrice(level.price),
+      distance: distanceText(price, Math.abs(level.price - price)),
+    });
+  }
+  return rows;
 }
 
 export function zoneShortName(kind: string): string {

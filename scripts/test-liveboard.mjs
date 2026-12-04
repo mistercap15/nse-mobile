@@ -152,7 +152,26 @@ ok("invalidated and filled zones stay hidden", zonesMod.selectZones([
 ], 11.5, true).map((z) => z.id).join() === "live");
 ok("chip says In OB when price is inside", zonesMod.zoneChipText({ kind: "order_block", distance_pct: 0 }) === "In OB");
 ok("chip says Near FVG with the gap", zonesMod.zoneChipText({ kind: "fvg", distance_pct: 0.3 }) === "Near FVG 0.3%");
-ok("liquidity labels stay short", zonesMod.liquidityLabel("equal_highs") === "EQH" && zonesMod.liquidityLabel("swing_low") === "L" && zonesMod.liquidityLabel("orh") === "ORH");
+ok("liquidity labels stay short", zonesMod.liquidityLabel("equal_highs") === "EQH" && zonesMod.liquidityLabel("swing_low") === "SwL" && zonesMod.liquidityLabel("swing_high") === "SwH" && zonesMod.liquidityLabel("orh") === "ORH");
+ok("a swept level wears a check", zonesMod.liquidityTag("swing_high", true) === "SwH ✓" && zonesMod.liquidityTag("equal_lows", false) === "EQL");
+ok("order blocks name the side and gaps stay FVG", zonesMod.zoneEdgeLabel({ kind: "order_block", side: "bearish" }) === "Bear OB" && zonesMod.zoneEdgeLabel({ kind: "fvg", side: "bullish" }) === "FVG");
+const piled = zonesMod.spreadLabels([{ id: "a", y: 100 }, { id: "b", y: 102 }, { id: "c", y: 104 }], 12, 0, 200);
+ok("stacked labels keep a gap", piled[1].y - piled[0].y >= 12 && piled[2].y - piled[1].y >= 12);
+const liqPick = zonesMod.selectLiquidity([
+  { id: "far", kind: "swing_high", price: 120, t: "09:20", swept: true },
+  { id: "mid", kind: "swing_high", price: 105, t: "10:00", swept: true },
+  { id: "near", kind: "equal_highs", price: 102, t: "11:00", swept: false },
+  { id: "under", kind: "swing_low", price: 98, t: "12:00", swept: true },
+  { id: "deeper", kind: "swing_low", price: 90, t: "13:00", swept: true },
+  { id: "deepest", kind: "pdl", price: 70, t: "09:15", swept: true },
+], 100, false).map((level) => level.id).sort().join(",");
+ok("swept levels past the nearest two stay hidden", liqPick === "deeper,mid,near,under");
+const polyLaid = geo.layoutIntradayCandles(polycab.candles_5m, 360, zonesMod.zoneChartHeight(844), {});
+const polySpan = polyLaid.plotBot - polyLaid.plotTop;
+const polyPos = (polyLaid.plotBot - polyLaid.yAt(polycab.ltp)) / polySpan;
+ok("the chart is about 58% of the screen", zonesMod.zoneChartHeight(844) / 844 > 0.55 && zonesMod.zoneChartHeight(844) / 844 < 0.6);
+ok("the opening wick is clipped and the session fills the chart", polyLaid.candles[0].wickTop === polyLaid.plotTop && polyPos > 0.12 && polyPos < 0.55);
+ok("the price axis has five labels", polyLaid.axis.length === 5);
 ok("setup words name the sweep and the break", zonesMod.entryBlurb(polycab.entry).includes("13:40") && zonesMod.entryBlurb(polycab.entry).includes("14:45") && zonesMod.entryTitle(polycab.entry) === "Pullback into OB");
 ok("board summary flags POLYCAB", boardZones.symbols.find((s) => s.symbol === "POLYCAB").entry_flag === true);
 
