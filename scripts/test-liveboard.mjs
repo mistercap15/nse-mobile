@@ -65,8 +65,15 @@ const funnel = geo.buildFunnel({
   bearish: board.bearish.map((r) => r.symbol),
 });
 ok("bracket label is the funnel count", funnel.label === "218 → 40");
-ok("background paths stay capped", funnel.lines.length > 0 && funnel.lines.length <= 64, String(funnel.lines.length));
+ok("fan stays in the sharp range", funnel.lines.length >= 40 && funnel.lines.length <= 80, String(funnel.lines.length));
 ok("paths are finite", funnel.lines.every((line) => line.d && !line.d.includes("NaN")));
+ok("fan starts run top to bottom without a crossing", funnel.lines.every((line, i) => i === 0 || line.points[0].y >= funnel.lines[i - 1].points[0].y - 0.01));
+ok("every thread ends on the node", funnel.lines.every((line) => Math.abs(line.points.at(-1).y - funnel.height / 2) < 1.5));
+ok("bulls sit above bears", (() => {
+  const tones = funnel.lines.map((line) => line.tone);
+  return tones.lastIndexOf("up") < tones.indexOf("down");
+})());
+ok("top names carry a particle through the node", funnel.lines.filter((line) => line.top && line.flow && line.flow.length > line.points.length).length >= 20);
 ok("bull cards sit above the bracket", funnel.cards.filter((c) => c.side === "bullish" && !c.more).every((c) => c.y + c.h < funnel.height / 2));
 ok("bear cards sit below the bracket", funnel.cards.filter((c) => c.side === "bearish" && !c.more).every((c) => c.y > funnel.height / 2));
 const bullCurve = funnel.curves.find((c) => c.symbol === "BANKBARODA");
@@ -75,13 +82,13 @@ ok("bull curve ends higher than it starts", bullCurve && bullCurve.points.at(-1)
 ok("bear curve ends lower than it starts", bearCurve && bearCurve.points.at(-1).y > bearCurve.points[0].y);
 ok("curves land on the card edge", bullCurve && Math.abs(bullCurve.points.at(-1).x - (funnel.cards.find((c) => c.symbol === "BANKBARODA").x - 1)) < 0.2);
 ok("dots only on the leading curves", funnel.curves.filter((c) => c.dot).length === 8);
+ok("flow lines are smooth curves", funnel.lines.every((line) => line.d.includes(" C") && !line.d.includes("NaN")));
 ok("a background path converges", (() => {
-  const line = funnel.lines[0];
-  const nums = line.d.match(/-?\d+(\.\d+)?/g).map(Number);
-  const ys = [];
-  for (let i = 1; i < nums.length; i += 2) ys.push(nums[i]);
+  const nums = funnel.lines[0].d.match(/-?\d+(\.\d+)?/g).map(Number);
+  const startY = nums[1];
+  const endY = nums.at(-1);
   const center = funnel.height / 2;
-  return Math.abs(ys.at(-1) - center) < Math.abs(ys[0] - center) || Math.abs(ys.at(-1) - center) < 12;
+  return Math.abs(endY - center) < Math.abs(startY - center) || Math.abs(endY - center) < 12;
 })());
 
 const shifts = geo.rankShifts(
@@ -116,6 +123,20 @@ const tabs = readFileSync(join(root, "app/(tabs)/_layout.tsx"), "utf8");
 ok("live is not a bottom tab", !tabs.includes('label: "Live"') && tabs.includes('label: "Research"'));
 const research = readFileSync(join(root, "app/(tabs)/research.tsx"), "utf8");
 ok("research opens the live board", research.includes("Live Board") && research.includes("/research/live-board") && research.includes("Live F&O strength funnel"));
+ok("picks and rows open the same detail route", geo.boardSymbolHref("BANKBARODA") === "/board/BANKBARODA" && geo.boardSymbolHref("m&m") === "/board/M%26M");
+ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, true) === false && geo.shouldShowBoardLoader(true, false) === false && geo.shouldShowBoardLoader(false, true) === true);
+const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
+const hrefUses = screen.split("boardSymbolHref(").length - 1;
+ok("pick cards and rows both navigate with boardSymbolHref", hrefUses >= 2);
+ok("returning does not refetch the board just because it focused", client.includes("refetchOnMount: false") && client.includes("placeholderData"));
+const funnelSrc = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
+ok("current is a dash along the line, not a bead", funnelSrc.includes("strokeDasharray") && !funnelSrc.includes("beadColors") && !funnelSrc.includes("#F8FAFC"));
+ok("green and red lines carry a pulse, grey lines do not", (() => {
+  const up = funnel.lines.find((line) => line.tone === "up");
+  const down = funnel.lines.find((line) => line.tone === "down");
+  const flat = funnel.lines.find((line) => line.tone === "flat");
+  return up?.pulse && down?.pulse && up.pulse.phase !== down.pulse.phase && up.pulse.length > 20 && !flat?.pulse && up.top && up.pulse.speed > (funnel.lines.find((line) => line.tone === "up" && !line.top)?.pulse.speed ?? 99);
+})());
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,152 +1,122 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
+import Reanimated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedProps,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import {
   FUNNEL_HEIGHT,
   buildFunnel,
   type FlowPath,
-  type FunnelCurve,
-  type FunnelGeometry,
+  type FunnelLine,
+  type FunnelPulse,
 } from "@/lib/boardGeometry";
 import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
-// The hero. Paths are memoized strings; the only things that move every frame
-// are a handful of dots on the native driver, plus one width clip when the
-// picture first appears.
+// Ordered fan on the left, named curves on the right. A short dash rides each
+// green and red thread. One shared clock drives every offset on the UI thread.
 
-function TravelDot({
-  curve,
-  clock,
-  phase,
+const AnimatedPath = Reanimated.createAnimatedComponent(Path);
+const PULSE_PATH_CAP = 70;
+
+function pulseTint(tone: "up" | "down", isDark: boolean): string {
+  if (tone === "up") return isDark ? "#86EFAC" : "#22C55E";
+  return isDark ? "#FCA5A5" : "#EF4444";
+}
+
+function PulseStroke({
+  pulse,
+  head,
   color,
+  width,
   opacity,
+  trail,
+  clock,
 }: {
-  curve: FunnelCurve;
-  clock: Animated.Value;
-  phase: number;
+  pulse: FunnelPulse;
+  head: number;
   color: string;
-  opacity: Animated.Value;
+  width: number;
+  opacity: number;
+  /** Extra offset so a longer dash sits behind the head. */
+  trail: number;
+  clock: SharedValue<number>;
 }) {
-  const style = useMemo(() => {
-    const local = Animated.modulo(Animated.add(clock, phase), 1);
-    const last = Math.max(curve.points.length - 1, 1);
-    const inputRange = curve.points.map((_, i) => i / last);
-    return {
-      opacity,
-      transform: [
-        {
-          translateX: local.interpolate({
-            inputRange,
-            outputRange: curve.points.map((p) => p.x),
-            extrapolate: "clamp",
-          }),
-        },
-        {
-          translateY: local.interpolate({
-            inputRange,
-            outputRange: curve.points.map((p) => p.y),
-            extrapolate: "clamp",
-          }),
-        },
-      ],
-    };
-  }, [clock, curve.points, opacity, phase]);
-
+  const { length, phase, speed, d } = pulse;
+  const gap = Math.ceil(length);
+  const animatedProps = useAnimatedProps(() => {
+    const t = (clock.value * speed + phase) % 1;
+    // Negative offset walks the dash from the left edge toward the cards.
+    const offset = -t * (length + head) + trail;
+    return { strokeDashoffset: offset };
+  });
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.dot, { backgroundColor: color, marginLeft: -2.5, marginTop: -2.5 }, style]}
+    <AnimatedPath
+      d={d}
+      stroke={color}
+      strokeWidth={width}
+      strokeOpacity={opacity}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={`${head} ${gap}`}
+      fill="none"
+      animatedProps={animatedProps}
     />
   );
 }
 
-function FunnelSvg({ model }: { model: FunnelGeometry }) {
-  const c = useColors();
-  const isDark = useIsDark();
-  const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+function FanStroke({ line, color, opacity }: { line: FunnelLine; color: string; opacity: number }) {
+  const reduced = useReducedMotion();
+  const start = line.points[0];
+  const end = line.points[line.points.length - 1];
+  const x0 = start?.x ?? 0;
+  const x1 = end?.x ?? 0;
+  const y1 = end?.y ?? 0;
+  const y = useSharedValue(start?.y ?? 0);
+  const prev = useRef(start?.y ?? 0);
+
+  useEffect(() => {
+    const next = start?.y ?? 0;
+    if (prev.current === next) {
+      y.value = next;
+      return;
+    }
+    prev.current = next;
+    y.value = reduced ? next : withTiming(next, { duration: 480 });
+  }, [reduced, start?.y, y]);
+
+  const animatedProps = useAnimatedProps(() => {
+    const y0 = y.value;
+    const c1x = x0 + (x1 - x0) * 0.58;
+    const c2x = x0 + (x1 - x0) * 0.32;
+    return {
+      d: `M${x0} ${y0} C${c1x} ${y0}, ${c2x} ${y1}, ${x1} ${y1}`,
+    };
+  });
+
   return (
-    <Svg width={model.width} height={model.height}>
-      {model.lines.map((line) => (
-        <Path
-          key={line.key}
-          d={line.d}
-          stroke={line.up ? c.green : c.red}
-          strokeWidth={line.top ? 1.15 : 0.8}
-          strokeOpacity={line.top ? 0.55 : 0.2}
-          fill="none"
-        />
-      ))}
-      <Path
-        d={`M${model.pill.x + model.pill.w} ${model.pill.y} L${model.pill.x + model.pill.w} ${model.pill.y - 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y - 16}`}
-        stroke={c.soft}
-        strokeWidth={1.25}
-        fill="none"
-      />
-      <Path
-        d={`M${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h} L${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h + 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y + model.pill.h + 16}`}
-        stroke={c.soft}
-        strokeWidth={1.25}
-        fill="none"
-      />
-      {model.curves.map((curve) => (
-        <Path
-          key={curve.key}
-          d={curve.d}
-          stroke={curve.side === "bullish" ? c.green : c.red}
-          strokeWidth={1.35}
-          strokeOpacity={0.8}
-          fill="none"
-        />
-      ))}
-      <Rect
-        x={model.pill.x}
-        y={model.pill.y}
-        width={model.pill.w}
-        height={model.pill.h}
-        rx={8}
-        fill={c.card}
-        stroke={grid}
-      />
-      <SvgText
-        x={model.pill.x + model.pill.w / 2}
-        y={model.pill.y + 15}
-        fontSize={10}
-        fontWeight="700"
-        fill={c.text}
-        textAnchor="middle"
-      >
-        {model.label}
-      </SvgText>
-      {model.cards.map((card) => {
-        const color = card.side === "bullish" ? c.green : c.red;
-        return (
-          <React.Fragment key={card.key}>
-            <Rect
-              x={card.x}
-              y={card.y}
-              width={card.w}
-              height={card.h}
-              rx={5}
-              fill={c.surface}
-              stroke={color}
-              strokeOpacity={card.more ? 0.35 : 0.7}
-              strokeWidth={1}
-            />
-            <SvgText
-              x={card.x + card.w / 2}
-              y={card.y + card.h / 2 + 3}
-              fontSize={8.5}
-              fontWeight="700"
-              fill={card.more ? c.dim : c.text}
-              textAnchor="middle"
-            >
-              {card.symbol}
-            </SvgText>
-          </React.Fragment>
-        );
-      })}
-    </Svg>
+    <AnimatedPath
+      animatedProps={animatedProps}
+      stroke={color}
+      strokeWidth={1.25}
+      strokeOpacity={opacity}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    />
   );
+}
+
+function linePaint(line: FunnelLine, isDark: boolean, green: string, red: string, dim: string) {
+  const color = line.tone === "up" ? green : line.tone === "down" ? red : dim;
+  const opacity = line.tone === "flat" ? (isDark ? 0.4 : 0.48) : line.top ? 0.95 : isDark ? 0.66 : 0.74;
+  return { color, opacity };
 }
 
 export function FlowFunnel({
@@ -168,6 +138,7 @@ export function FlowFunnel({
   const isDark = useIsDark();
   const reduced = useReducedMotion();
   const [width, setWidth] = React.useState(0);
+  const pixelRatio = PixelRatio.get();
   const bullishKey = bullish.join("|");
   const bearishKey = bearish.join("|");
   const model = useMemo(
@@ -179,64 +150,40 @@ export function FlowFunnel({
         shortlist,
         bullish,
         bearish,
+        pixelRatio,
       }),
-    // The joined keys keep the memo off a fresh array identity every poll
-    // when the ranking itself has not moved. `series` still refreshes paths.
+    // Joined keys ignore a fresh array when the ranking itself has not moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [width, series, universe, shortlist, bullishKey, bearishKey],
+    [width, series, universe, shortlist, bullishKey, bearishKey, pixelRatio],
   );
 
-  const reveal = useRef(new Animated.Value(0)).current;
-  const clock = useRef(new Animated.Value(0)).current;
-  const shown = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-  const drew = useRef(false);
-
-  useEffect(() => {
-    if (width <= 0) return;
-    if (reduced || drew.current) {
-      reveal.setValue(1);
-      shown.setValue(1);
-      drew.current = true;
-      return;
-    }
-    drew.current = true;
-    reveal.setValue(0);
-    Animated.timing(reveal, {
-      toValue: 1,
-      duration: 1100,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished) {
-        Animated.timing(shown, { toValue: 1, duration: 220, useNativeDriver: true }).start();
-      }
-    });
-  }, [reduced, reveal, shown, width]);
+  const clock = useSharedValue(0);
 
   useEffect(() => {
     if (!active || reduced || width <= 0) {
-      clock.stopAnimation();
+      cancelAnimation(clock);
       return;
     }
-    clock.setValue(0);
-    const loop = Animated.loop(
-      Animated.timing(clock, {
-        toValue: 1,
-        duration: 3400,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
+    clock.value = 0;
+    clock.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(clock);
   }, [active, clock, reduced, width]);
 
-  const clipW = reveal.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, Math.max(width, 1)],
-  });
-  const dots = model.curves.filter((curve) => curve.dot);
-  let phase = 0;
+  const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+  const pulses = useMemo(() => {
+    if (reduced) return [] as { line: FunnelLine; tail: boolean }[];
+    const colored = model.lines.filter((line) => line.pulse && line.tone !== "flat");
+    const ordered = [...colored.filter((line) => line.top), ...colored.filter((line) => !line.top)];
+    const slots: { line: FunnelLine; tail: boolean }[] = [];
+    let used = 0;
+    for (const line of ordered) {
+      if (used >= PULSE_PATH_CAP) break;
+      const tail = line.top && used + 2 <= PULSE_PATH_CAP;
+      slots.push({ line, tail });
+      used += tail ? 2 : 1;
+    }
+    return slots;
+  }, [model.lines, reduced]);
 
   return (
     <View
@@ -244,6 +191,7 @@ export function FlowFunnel({
         const next = Math.round(e.nativeEvent.layout.width);
         setWidth((prev) => (prev === next ? prev : next));
       }}
+      collapsable={false}
       style={[
         styles.frame,
         {
@@ -255,23 +203,116 @@ export function FlowFunnel({
     >
       {width > 0 ? (
         <>
-          <Animated.View style={{ width: clipW, overflow: "hidden" }}>
-            <FunnelSvg model={model} />
-          </Animated.View>
-          {dots.map((curve) => {
-            const dotPhase = phase;
-            phase += 0.17;
-            return (
-              <TravelDot
+          <Svg width={model.width} height={model.height} viewBox={`0 0 ${model.width} ${model.height}`}>
+            {model.lines.map((line) => {
+              const paint = linePaint(line, isDark, c.green, c.red, c.dim);
+              return <FanStroke key={line.key} line={line} color={paint.color} opacity={paint.opacity} />;
+            })}
+            <Path
+              d={`M${model.pill.x + model.pill.w} ${model.pill.y} L${model.pill.x + model.pill.w} ${model.pill.y - 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y - 16}`}
+              stroke={c.soft}
+              strokeWidth={1.25}
+              strokeLinecap="round"
+              fill="none"
+            />
+            <Path
+              d={`M${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h} L${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h + 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y + model.pill.h + 16}`}
+              stroke={c.soft}
+              strokeWidth={1.25}
+              strokeLinecap="round"
+              fill="none"
+            />
+            {pulses.map(({ line, tail }) => {
+              const tone = line.tone === "down" ? "down" : "up";
+              const color = pulseTint(tone, isDark);
+              const pulse = line.pulse;
+              if (!pulse) return null;
+              const head = line.top ? 18 : 14;
+              return (
+                <React.Fragment key={`pulse-${line.symbol}`}>
+                  {tail ? (
+                    <PulseStroke
+                      pulse={pulse}
+                      head={36}
+                      color={color}
+                      width={1.75}
+                      opacity={0.4}
+                      trail={18}
+                      clock={clock}
+                    />
+                  ) : null}
+                  <PulseStroke
+                    pulse={pulse}
+                    head={head}
+                    color={color}
+                    width={line.top ? 1.55 : 1.25}
+                    opacity={line.top ? 0.95 : 0.7}
+                    trail={0}
+                    clock={clock}
+                  />
+                </React.Fragment>
+              );
+            })}
+            {model.curves.map((curve) => (
+              <Path
                 key={curve.key}
-                curve={curve}
-                clock={clock}
-                phase={dotPhase}
-                color={curve.side === "bullish" ? c.green : c.red}
-                opacity={shown}
+                d={curve.d}
+                stroke={curve.side === "bullish" ? c.green : c.red}
+                strokeWidth={1.35}
+                strokeOpacity={0.85}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
               />
-            );
-          })}
+            ))}
+            <Rect
+              x={model.pill.x}
+              y={model.pill.y}
+              width={model.pill.w}
+              height={model.pill.h}
+              rx={8}
+              fill={c.card}
+              stroke={grid}
+            />
+            <SvgText
+              x={model.pill.x + model.pill.w / 2}
+              y={model.pill.y + 15}
+              fontSize={10}
+              fontWeight="700"
+              fill={c.text}
+              textAnchor="middle"
+            >
+              {model.label}
+            </SvgText>
+            {model.cards.map((card) => {
+              const color = card.side === "bullish" ? c.green : c.red;
+              return (
+                <React.Fragment key={card.key}>
+                  <Rect
+                    x={card.x}
+                    y={card.y}
+                    width={card.w}
+                    height={card.h}
+                    rx={5}
+                    fill={c.surface}
+                    stroke={color}
+                    strokeOpacity={card.more ? 0.35 : 0.7}
+                    strokeWidth={1}
+                  />
+                  <SvgText
+                    x={card.x + card.w / 2}
+                    y={card.y + card.h / 2 + 3}
+                    fontSize={8.5}
+                    fontWeight="700"
+                    fill={card.more ? c.dim : c.text}
+                    textAnchor="middle"
+                  >
+                    {card.symbol}
+                  </SvgText>
+                </React.Fragment>
+              );
+            })}
+          </Svg>
         </>
       ) : null}
     </View>
@@ -283,11 +324,5 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     overflow: "hidden",
-  },
-  dot: {
-    position: "absolute",
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
   },
 });
