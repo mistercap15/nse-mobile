@@ -5,15 +5,6 @@ export const FUNNEL_HEIGHT = 308;
 export const FLOW_LINE_CAP = 64;
 /** Visible threads in the left fan. Enough to read as the whole book, few enough to stay sharp. */
 export const FAN_LINE_CAP = 72;
-/** Streaks that actually animate. The rest of the fan is a static picture. */
-export const PULSE_STREAK_CAP = 28;
-
-/**
- * One clock cycle for the funnel streaks. Top-name speeds sit near 1.1–1.5,
- * so a pass lands between 10 and 14 seconds. That is a bit over 3× the old
- * 4 second clock, which the speed multiplier was finishing even sooner.
- */
-export const FUNNEL_CLOCK_MS = 15_500;
 export const FUNNEL_NAMED = 5;
 export const BOARD_ROW_H = 108;
 export const CANDLE_CHART_H = 220;
@@ -50,8 +41,6 @@ export interface FunnelCurve {
   symbol: string;
   d: string;
   points: Pt[];
-  /** A traveling dot. Only the leading curves, so the animation stays cheap. */
-  dot: boolean;
 }
 
 export interface FunnelLine {
@@ -64,19 +53,6 @@ export interface FunnelLine {
   d: string;
   /** Samples along the left fan, start at the left edge and end at the node. */
   points: Pt[];
-  /** Left fan, across the node, then out to that name's card. Set for the top 20. */
-  flow: Pt[] | null;
-  /** The moving streak. Null on grey chop lines. */
-  pulse: FunnelPulse | null;
-}
-
-export interface FunnelPulse {
-  d: string;
-  length: number;
-  /** 0–1, stable per symbol so neighbouring threads don't march together. */
-  phase: number;
-  /** Multiplier on the shared clock. Top-20 run faster. */
-  speed: number;
 }
 
 export interface FunnelGeometry {
@@ -211,14 +187,6 @@ export function fanRankKey(series: FlowPath[]): string {
   return out;
 }
 
-/** The top names on each side, capped so the overlay stays a small set of paths. */
-export function planPulses(lines: FunnelLine[], cap = PULSE_STREAK_CAP): FunnelLine[] {
-  const bulls = lines.filter((line) => line.top && line.tone === "up" && line.pulse);
-  const bears = lines.filter((line) => line.top && line.tone === "down" && line.pulse);
-  const half = Math.floor(cap / 2);
-  return [...bulls.slice(0, half), ...bears.slice(0, cap - half)];
-}
-
 export function choppyFooter(count: number | null | undefined): string {
   const n = count ?? 0;
   return `${n} choppy ${n === 1 ? "name" : "names"} hidden`;
@@ -271,23 +239,6 @@ function pathFrom(pts: Pt[]): string {
   let d = `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 1; i < pts.length; i++) d += ` L${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
   return d;
-}
-
-function symbolPhase(symbol: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < symbol.length; i++) {
-    h ^= symbol.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return ((h >>> 0) % 1000) / 1000;
-}
-
-function polyLength(points: Pt[]): number {
-  let n = 0;
-  for (let i = 1; i < points.length; i++) {
-    n += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-  }
-  return n;
 }
 
 function crisp(n: number, ratio: number): number {
@@ -391,8 +342,6 @@ function buildFan(args: {
       top: series.top20,
       d: built.d,
       points: built.points,
-      flow: null,
-      pulse: null,
     };
   });
 }
@@ -486,46 +435,23 @@ export function buildFunnel(args: {
     }
     cards.push(...slotCards);
     const yStart = centerY;
-    slotCards.forEach((card, i) => {
+    slotCards.forEach((card) => {
       if (card.more) {
         symbols.slice(FUNNEL_NAMED).forEach((symbol, j, arr) => {
           const spread = card.h - 4;
           const y = card.y + 2 + (arr.length === 1 ? spread / 2 : (j / (arr.length - 1)) * spread);
           const built = curveBetween(curveStartX, yStart, card.x - 1, y);
-          curves.push({ key: `${side}-${symbol}`, side, symbol, dot: false, ...built });
+          curves.push({ key: `${side}-${symbol}`, side, symbol, ...built });
         });
         return;
       }
       const built = curveBetween(curveStartX, yStart, card.x - 1, card.y + card.h / 2);
-      curves.push({ key: card.key, side, symbol: card.symbol, dot: i < 4, ...built });
+      curves.push({ key: card.key, side, symbol: card.symbol, ...built });
     });
   };
 
   place("bullish", args.bullish);
   place("bearish", args.bearish);
-
-  const rightBySymbol = new Map(curves.map((curve) => [curve.symbol, curve]));
-  for (const line of lines) {
-    if (line.tone === "flat") continue;
-    let pts = line.points;
-    if (line.top) {
-      const right = rightBySymbol.get(line.symbol);
-      const across: Pt[] = [
-        { x: pill.x + pill.w * 0.35, y: centerY },
-        { x: pill.x + pill.w * 0.7, y: centerY },
-        { x: curveStartX, y: centerY },
-      ];
-      pts = right ? [...line.points, ...across, ...right.points] : [...line.points, ...across];
-      line.flow = pts;
-    }
-    const phase = symbolPhase(line.symbol);
-    line.pulse = {
-      d: pathFrom(pts),
-      length: Math.max(1, polyLength(pts)),
-      phase,
-      speed: (line.top ? 1.32 : 0.88) * (0.84 + (1 - phase) * 0.32),
-    };
-  }
 
   return {
     width,

@@ -73,7 +73,7 @@ ok("bulls sit above bears", (() => {
   const tones = funnel.lines.map((line) => line.tone);
   return tones.lastIndexOf("up") < tones.indexOf("down");
 })());
-ok("top names carry a particle through the node", funnel.lines.filter((line) => line.top && line.flow && line.flow.length > line.points.length).length >= 20);
+ok("the fan is a still picture", funnel.lines.every((line) => !("pulse" in line) && !("flow" in line)) && funnel.curves.every((curve) => !("dot" in curve)));
 ok("bull cards sit above the bracket", funnel.cards.filter((c) => c.side === "bullish" && !c.more).every((c) => c.y + c.h < funnel.height / 2));
 ok("bear cards sit below the bracket", funnel.cards.filter((c) => c.side === "bearish" && !c.more).every((c) => c.y > funnel.height / 2));
 const bullCurve = funnel.curves.find((c) => c.symbol === "BANKBARODA");
@@ -81,7 +81,7 @@ const bearCurve = funnel.curves.find((c) => c.symbol === "KAYNES");
 ok("bull curve ends higher than it starts", bullCurve && bullCurve.points.at(-1).y < bullCurve.points[0].y);
 ok("bear curve ends lower than it starts", bearCurve && bearCurve.points.at(-1).y > bearCurve.points[0].y);
 ok("curves land on the card edge", bullCurve && Math.abs(bullCurve.points.at(-1).x - (funnel.cards.find((c) => c.symbol === "BANKBARODA").x - 1)) < 0.2);
-ok("dots only on the leading curves", funnel.curves.filter((c) => c.dot).length === 8);
+ok("curves are plain paths", funnel.curves.length > 8 && funnel.curves.every((curve) => curve.d.startsWith("M")));
 ok("flow lines are smooth curves", funnel.lines.every((line) => line.d.includes(" C") && !line.d.includes("NaN")));
 ok("a background path converges", (() => {
   const nums = funnel.lines[0].d.match(/-?\d+(\.\d+)?/g).map(Number);
@@ -128,11 +128,11 @@ ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, t
 const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
 const chartModal = readFileSync(join(root, "components/liveboard/SymbolChartModal.tsx"), "utf8");
 const patternModal = readFileSync(join(root, "components/setups/PatternChart.tsx"), "utf8");
-const openChart = screen.slice(screen.indexOf("const openChart"), screen.indexOf("const [side"));
 ok(
   "pick cards and rows open a full-screen slide, the same way a pattern chart does",
-  openChart.indexOf("pauseFunnelNow()") >= 0 &&
-    openChart.indexOf("pauseFunnelNow()") < openChart.indexOf("setChartSymbol") &&
+  screen.includes("setChartSymbol") &&
+    !screen.includes("pauseFunnelNow") &&
+    !screen.includes("setScrolling") &&
     screen.split("onOpen={openChart}").length - 1 >= 2 &&
     chartModal.includes('animationType="slide"') &&
     chartModal.includes('presentationStyle="fullScreen"') &&
@@ -143,19 +143,17 @@ ok(
     chartModal.includes("<SymbolDetail") &&
     chartModal.includes("<ActivityIndicator"),
 );
-const passMs = geo.planPulses(funnel.lines).map((line) => geo.FUNNEL_CLOCK_MS / line.pulse.speed);
-ok("a funnel streak takes 10 to 14 seconds", passMs.length > 0 && passMs.every((ms) => ms >= 10_000 && ms <= 14_000), passMs.length ? `${Math.round(Math.min(...passMs))}-${Math.round(Math.max(...passMs))}ms` : "none");
 ok("returning does not refetch the board just because it focused", client.includes("refetchOnMount: false") && client.includes("placeholderData"));
 const funnelSrc = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
-ok("current is a dash along the line, not a bead", funnelSrc.includes("strokeDasharray") && !funnelSrc.includes("beadColors") && !funnelSrc.includes("#F8FAFC"));
-ok("the funnel clock eases", funnelSrc.includes("Easing.inOut(Easing.cubic)") && funnelSrc.includes("FUNNEL_CLOCK_MS"));
-const streaks = geo.planPulses(funnel.lines);
-ok("only a short list of top names animates", streaks.length > 0 && streaks.length <= 30 && streaks.every((line) => line.top && line.tone !== "flat"));
+ok(
+  "the funnel has no moving streak",
+  !funnelSrc.includes("withTiming") &&
+    !funnelSrc.includes("strokeDasharray") &&
+    !funnelSrc.includes("useReducedMotion") &&
+    !funnelSrc.includes("react-native-reanimated"),
+);
 const tick = flow.series.map((s) => ({ ...s, p: s.p.map((v) => (typeof v === "number" ? v + 0.001 : v)) }));
 ok("a price tick does not rebuild the fan", geo.fanRankKey(flow.series) === geo.fanRankKey(tick));
-const beforeAnimated = funnel.lines.length + funnel.lines.filter((line) => line.pulse).length;
-ok("idle overlay is smaller than animating every line", streaks.length * 2 < beforeAnimated);
-console.log(`  perf animated svg nodes: before ~${beforeAnimated}/frame in one picture  after idle ${streaks.length * 2}  after scroll 0`);
 const zonesMod = await load("lib/zones.ts");
 const polycab = JSON.parse(readFileSync(join(root, "fixtures/liveboard/polycab-1505.json"), "utf8"));
 const boardZones = JSON.parse(readFileSync(join(root, "fixtures/liveboard/zones-board-1505.json"), "utf8"));
@@ -193,11 +191,11 @@ ok("the price axis has five labels", polyLaid.axis.length === 5);
 ok("setup words name the sweep and the break", zonesMod.entryBlurb(polycab.entry).includes("13:40") && zonesMod.entryBlurb(polycab.entry).includes("14:45") && zonesMod.entryTitle(polycab.entry) === "Pullback into OB");
 ok("board summary flags POLYCAB", boardZones.symbols.find((s) => s.symbol === "POLYCAB").entry_flag === true);
 
-ok("green and red lines carry a pulse, grey lines do not", (() => {
+ok("green, red, and grey threads are all still lines", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");
   const down = funnel.lines.find((line) => line.tone === "down");
   const flat = funnel.lines.find((line) => line.tone === "flat");
-  return up?.pulse && down?.pulse && up.pulse.phase !== down.pulse.phase && up.pulse.length > 20 && !flat?.pulse && up.top && up.pulse.speed > (funnel.lines.find((line) => line.tone === "up" && !line.top)?.pulse.speed ?? 99);
+  return up?.d.startsWith("M") && down?.d.startsWith("M") && flat?.d.startsWith("M");
 })());
 
 console.log(`\n${pass} passed, ${fail} failed`);
