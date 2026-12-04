@@ -4,7 +4,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { StockSearch } from "@/components/StockSearch";
+import { LiveDot } from "@/components/liveboard/LiveHeaderTitle";
 import { Card, Label, SectionHeader } from "@/components/ui";
+import { useBoardMarket } from "@/lib/board";
+import { marketLabel } from "@/lib/boardGeometry";
 import { Radius, Spacing, TAB_BAR_CLEARANCE, useColors } from "@/lib/theme";
 
 // The web sidebar's Research group. Analysis is reached by searching a symbol
@@ -42,6 +45,49 @@ const LINKS: {
   },
 ];
 
+function LiveBoardEntry() {
+  const c = useColors();
+  const router = useRouter();
+  const health = useBoardMarket();
+  const state = health.data?.market_state;
+  const live = marketLabel(state).live;
+  const color = live ? c.green : state === "pre_open" ? c.amber : c.dim;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Live Board, live F&O strength funnel"
+      onPress={() => router.push("/research/live-board" as never)}
+    >
+      {({ pressed }) => (
+        <Card style={{ padding: Spacing.md, opacity: pressed ? 0.7 : 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.md }}>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: Radius.md,
+                backgroundColor: live ? c.greenBg : c.surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <LiveDot live={live} color={color} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.text, fontSize: 14, fontWeight: "700" }}>Live Board</Text>
+              <Text style={{ color: c.dim, fontSize: 11, marginTop: 3, lineHeight: 15 }}>
+                Live F&O strength funnel
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+          </View>
+        </Card>
+      )}
+    </Pressable>
+  );
+}
+
 export default function ResearchScreen() {
   const c = useColors();
   const router = useRouter();
@@ -52,6 +98,9 @@ export default function ResearchScreen() {
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
       >
+        <LiveBoardEntry />
+
+        <View style={{ height: Spacing.lg }} />
         <Label>Stock analysis</Label>
         <View style={{ height: Spacing.sm }} />
         <StockSearch onSelect={(symbol) => router.push(`/stock/${symbol}` as never)} />

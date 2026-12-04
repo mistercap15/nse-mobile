@@ -1,0 +1,121 @@
+// Live Board geometry and the 2026-12-04 replay fixture.
+// Run: node scripts/test-liveboard.mjs
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+async function load(rel) {
+  const src = readFileSync(join(root, rel), "utf8");
+  const js = ts.transpileModule(src, {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  return import("data:text/javascript," + encodeURIComponent(js));
+}
+
+const geo = await load("lib/boardGeometry.ts");
+const board = JSON.parse(readFileSync(join(root, "fixtures/liveboard/board.json"), "utf8"));
+const earlier = JSON.parse(readFileSync(join(root, "fixtures/liveboard/board-1130.json"), "utf8"));
+const flow = JSON.parse(readFileSync(join(root, "fixtures/liveboard/flow.json"), "utf8"));
+const kaynes = JSON.parse(readFileSync(join(root, "fixtures/liveboard/kaynes.json"), "utf8"));
+const bank = JSON.parse(readFileSync(join(root, "fixtures/liveboard/bankbaroda.json"), "utf8"));
+
+let pass = 0;
+let fail = 0;
+const ok = (name, cond, detail = "") => {
+  if (cond) {
+    pass += 1;
+    console.log("  ok   " + name);
+  } else {
+    fail += 1;
+    console.log("  FAIL " + name + (detail ? " — " + detail : ""));
+  }
+};
+
+ok("close board matches the published tape", board.bullish[0].symbol === "BANKBARODA" && board.bullish[0].strength === 2.111);
+ok("bearish leader is KAYNES", board.bearish[0].symbol === "KAYNES");
+ok("choppy names are counted", board.choppy_count === 88 && board.counts.universe === 218);
+ok("each side keeps 20", board.bullish.length === 20 && board.bearish.length === 20);
+ok("picks are the first three", board.picks.bullish.length === 3 && board.picks.bullish[2].symbol === board.bullish[2].symbol);
+ok("nifty chip", board.indices.nifty.ltp === 25698.9 && board.indices.banknifty.change_pct === 1.332);
+ok("market closed on replay", board.market_state === "closed" && geo.pollIntervalMs(board.market_state) === 60_000);
+ok("open market polls the board every 5s", geo.pollIntervalMs("open") === 5_000);
+ok("open market polls paths slower", geo.flowPollIntervalMs("open") === 15_000);
+ok("status line names the replay clock", geo.statusLine(board) === "Market closed · replay 15:29 IST");
+ok("live status drops the replay word", geo.statusLine({ market_state: "open", mode: "live", asof: "2026-12-05T10:21:00+05:30" }) === "Live · 10:21 IST");
+ok("footer pluralises", geo.choppyFooter(88) === "88 choppy names hidden" && geo.choppyFooter(1) === "1 choppy name hidden");
+ok("long buildup is an up tag", geo.oiTagTone("long buildup") === "up" && geo.oiTagTone("short buildup") === "down");
+ok("vwap badge", geo.vwapBadge("above") === "Above VWAP" && geo.vwapBadge("below") === "Below VWAP");
+
+const selected = geo.selectFlowSeries(flow.series, 64);
+ok("flow line cap", selected.length === 64, String(selected.length));
+ok("cap keeps every top-20 name", selected.filter((s) => s.top20).length === 40);
+ok("step-2 replay still has the afternoon", flow.minutes.includes("15:29") && flow.minutes.length < 375);
+
+const funnel = geo.buildFunnel({
+  width: 360,
+  series: flow.series,
+  universe: flow.funnel.universe,
+  shortlist: flow.funnel.shortlist,
+  bullish: board.bullish.map((r) => r.symbol),
+  bearish: board.bearish.map((r) => r.symbol),
+});
+ok("bracket label is the funnel count", funnel.label === "218 → 40");
+ok("background paths stay capped", funnel.lines.length > 0 && funnel.lines.length <= 64, String(funnel.lines.length));
+ok("paths are finite", funnel.lines.every((line) => line.d && !line.d.includes("NaN")));
+ok("bull cards sit above the bracket", funnel.cards.filter((c) => c.side === "bullish" && !c.more).every((c) => c.y + c.h < funnel.height / 2));
+ok("bear cards sit below the bracket", funnel.cards.filter((c) => c.side === "bearish" && !c.more).every((c) => c.y > funnel.height / 2));
+const bullCurve = funnel.curves.find((c) => c.symbol === "BANKBARODA");
+const bearCurve = funnel.curves.find((c) => c.symbol === "KAYNES");
+ok("bull curve ends higher than it starts", bullCurve && bullCurve.points.at(-1).y < bullCurve.points[0].y);
+ok("bear curve ends lower than it starts", bearCurve && bearCurve.points.at(-1).y > bearCurve.points[0].y);
+ok("curves land on the card edge", bullCurve && Math.abs(bullCurve.points.at(-1).x - (funnel.cards.find((c) => c.symbol === "BANKBARODA").x - 1)) < 0.2);
+ok("dots only on the leading curves", funnel.curves.filter((c) => c.dot).length === 8);
+ok("a background path converges", (() => {
+  const line = funnel.lines[0];
+  const nums = line.d.match(/-?\d+(\.\d+)?/g).map(Number);
+  const ys = [];
+  for (let i = 1; i < nums.length; i += 2) ys.push(nums[i]);
+  const center = funnel.height / 2;
+  return Math.abs(ys.at(-1) - center) < Math.abs(ys[0] - center) || Math.abs(ys.at(-1) - center) < 12;
+})());
+
+const shifts = geo.rankShifts(
+  earlier.bullish.map((r) => r.symbol),
+  board.bullish.map((r) => r.symbol),
+  108,
+);
+ok("11:30 and the close disagree", earlier.bullish[0].symbol !== board.bullish[0].symbol);
+const moved = board.bullish.find((row, i) => earlier.bullish.findIndex((r) => r.symbol === row.symbol) !== i && earlier.bullish.some((r) => r.symbol === row.symbol));
+ok("a name that changed rank gets a slide offset", moved && shifts.get(moved.symbol) !== 0, moved && String(shifts.get(moved.symbol)));
+
+const spark = geo.sparklinePath(flow.series.find((s) => s.s === "BANKBARODA").p, 56, 18);
+ok("sparkline is a path", spark.startsWith("M") && !spark.includes("NaN"));
+
+const laid = geo.layoutIntradayCandles(kaynes.candles_5m, 360, 220, {
+  vwap: kaynes.vwap,
+  high: kaynes.day_high,
+  low: kaynes.day_low,
+});
+ok("kaynes has a full session of 5-minute candles", kaynes.candles_5m.length === 75);
+ok("chart lays out every candle", laid && laid.candles.length === 75);
+ok("higher prices sit higher on the chart", laid.highY < laid.lowY && laid.vwapY > laid.highY && laid.vwapY < laid.lowY);
+ok("vwap matches the tape", bank.vwap === 283.41 && bank.board_rank === 1 && bank.board_side === "bullish");
+ok("candle bodies are not inverted", laid.candles.every((cd) => cd.bodyBot >= cd.bodyTop - 0.01 && cd.wickBot >= cd.wickTop - 0.01));
+
+const client = readFileSync(join(root, "lib/board.ts"), "utf8");
+ok("board url stays configurable", client.includes("EXPO_PUBLIC_BOARD_URL") && client.includes("https://168-144-220-111.sslip.io"));
+ok("the board client sends no key", !client.includes("X-Board-Key") && !client.includes("EXPO_PUBLIC_BOARD_KEY") && !client.includes("SecureStore"));
+const example = readFileSync(join(root, ".env.example"), "utf8");
+ok("env example keeps the url and drops the key", example.includes("EXPO_PUBLIC_BOARD_URL") && !example.includes("BOARD_KEY"));
+const tabs = readFileSync(join(root, "app/(tabs)/_layout.tsx"), "utf8");
+ok("live is not a bottom tab", !tabs.includes('label: "Live"') && tabs.includes('label: "Research"'));
+const research = readFileSync(join(root, "app/(tabs)/research.tsx"), "utf8");
+ok("research opens the live board", research.includes("Live Board") && research.includes("/research/live-board") && research.includes("Live F&O strength funnel"));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
