@@ -138,6 +138,24 @@ ok("a price tick does not rebuild the fan", geo.fanRankKey(flow.series) === geo.
 const beforeAnimated = funnel.lines.length + funnel.lines.filter((line) => line.pulse).length;
 ok("idle overlay is smaller than animating every line", streaks.length * 2 < beforeAnimated);
 console.log(`  perf animated svg nodes: before ~${beforeAnimated}/frame in one picture  after idle ${streaks.length * 2}  after scroll 0`);
+const zonesMod = await load("lib/zones.ts");
+const polycab = JSON.parse(readFileSync(join(root, "fixtures/liveboard/polycab-1505.json"), "utf8"));
+const boardZones = JSON.parse(readFileSync(join(root, "fixtures/liveboard/zones-board-1505.json"), "utf8"));
+ok("POLYCAB at 15:05 is a bearish order-block setup", polycab.entry_flag === true && polycab.entry.zone_kind === "order_block" && polycab.entry.side === "bearish");
+const allZones = [...polycab.order_blocks, ...polycab.fvgs];
+const nearest = zonesMod.selectZones(allZones, polycab.ltp, false);
+ok("nearest zones stay within two above and two below, plus the one price is in", nearest.length <= 5 && nearest.some((z) => z.id === "ob2"));
+ok("invalidated and filled zones stay hidden", zonesMod.selectZones([
+  { id: "gone", kind: "order_block", side: "bearish", t: "10:00", top: 10, bottom: 9, status: "invalidated" },
+  { id: "filled", kind: "fvg", side: "bullish", t: "10:05", top: 8, bottom: 7, status: "filled" },
+  { id: "live", kind: "order_block", side: "bullish", t: "10:10", top: 12, bottom: 11, status: "active" },
+], 11.5, true).map((z) => z.id).join() === "live");
+ok("chip says In OB when price is inside", zonesMod.zoneChipText({ kind: "order_block", distance_pct: 0 }) === "In OB");
+ok("chip says Near FVG with the gap", zonesMod.zoneChipText({ kind: "fvg", distance_pct: 0.3 }) === "Near FVG 0.3%");
+ok("liquidity labels stay short", zonesMod.liquidityLabel("equal_highs") === "EQH" && zonesMod.liquidityLabel("swing_low") === "L" && zonesMod.liquidityLabel("orh") === "ORH");
+ok("setup words name the sweep and the break", zonesMod.entryBlurb(polycab.entry).includes("13:40") && zonesMod.entryBlurb(polycab.entry).includes("14:45") && zonesMod.entryTitle(polycab.entry) === "Pullback into OB");
+ok("board summary flags POLYCAB", boardZones.symbols.find((s) => s.symbol === "POLYCAB").entry_flag === true);
+
 ok("green and red lines carry a pulse, grey lines do not", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");
   const down = funnel.lines.find((line) => line.tone === "down");

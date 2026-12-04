@@ -108,6 +108,7 @@ export interface CandleLayout {
   plotTop: number;
   plotBot: number;
   bodyWidth: number;
+  yAt: (price: number) => number;
   candles: CandleMark[];
   vwapY: number | null;
   highY: number | null;
@@ -555,7 +556,7 @@ export function layoutIntradayCandles(
   candles: OhlcBar[],
   width: number,
   height: number,
-  levels: { vwap?: number | null; high?: number | null; low?: number | null },
+  levels: { vwap?: number | null; high?: number | null; low?: number | null; extraPrices?: number[] },
 ): CandleLayout | null {
   if (width < 40 || !candles.length) return null;
   const plotLeft = 6;
@@ -567,6 +568,7 @@ export function layoutIntradayCandles(
   if (levels.vwap != null && Number.isFinite(levels.vwap)) prices.push(levels.vwap);
   if (levels.high != null && Number.isFinite(levels.high)) prices.push(levels.high);
   if (levels.low != null && Number.isFinite(levels.low)) prices.push(levels.low);
+  for (const p of levels.extraPrices ?? []) if (Number.isFinite(p)) prices.push(p);
   const finite = prices.filter((n) => Number.isFinite(n));
   if (!finite.length) return null;
   const min = Math.min(...finite);
@@ -607,6 +609,7 @@ export function layoutIntradayCandles(
     plotTop,
     plotBot,
     bodyWidth,
+    yAt: yOf,
     candles: drawn,
     vwapY: levels.vwap != null && Number.isFinite(levels.vwap) ? yOf(levels.vwap) : null,
     highY: levels.high != null && Number.isFinite(levels.high) ? yOf(levels.high) : null,
