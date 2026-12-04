@@ -1,27 +1,30 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { Animated, Easing, PixelRatio, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
+import Reanimated, { useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import {
   FUNNEL_HEIGHT,
   buildFunnel,
   type FlowPath,
-  type FunnelCurve,
-  type FunnelGeometry,
+  type FunnelLine,
+  type Pt,
 } from "@/lib/boardGeometry";
 import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
-// The hero. Paths are memoized strings; the only things that move every frame
-// are a handful of dots on the native driver, plus one width clip when the
-// picture first appears.
+// Ordered fan on the left, named curves on the right. Strokes are static
+// vectors. The only per-frame work is a handful of native-driver dots, plus
+// a short UI-thread slide when a name changes rank.
+
+const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
 function TravelDot({
-  curve,
+  points,
   clock,
   phase,
   color,
   opacity,
 }: {
-  curve: FunnelCurve;
+  points: Pt[];
   clock: Animated.Value;
   phase: number;
   color: string;
@@ -29,28 +32,28 @@ function TravelDot({
 }) {
   const style = useMemo(() => {
     const local = Animated.modulo(Animated.add(clock, phase), 1);
-    const last = Math.max(curve.points.length - 1, 1);
-    const inputRange = curve.points.map((_, i) => i / last);
+    const last = Math.max(points.length - 1, 1);
+    const inputRange = points.map((_, i) => i / last);
     return {
       opacity,
       transform: [
         {
           translateX: local.interpolate({
             inputRange,
-            outputRange: curve.points.map((p) => p.x),
+            outputRange: points.map((p) => p.x),
             extrapolate: "clamp",
           }),
         },
         {
           translateY: local.interpolate({
             inputRange,
-            outputRange: curve.points.map((p) => p.y),
+            outputRange: points.map((p) => p.y),
             extrapolate: "clamp",
           }),
         },
       ],
     };
-  }, [clock, curve.points, opacity, phase]);
+  }, [clock, opacity, phase, points]);
 
   return (
     <Animated.View
@@ -60,106 +63,52 @@ function TravelDot({
   );
 }
 
-function FunnelSvg({ model }: { model: FunnelGeometry }) {
-  const c = useColors();
-  const isDark = useIsDark();
-  const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
-  // One width for every stroke. Sub-pixel widths and stacked opacity are what
-  // turned the left-hand bundle into a blur. Light colours are darker, so they
-  // can sit a little stronger without muddying.
-  const lead = isDark ? 0.42 : 0.5;
-  const wash = isDark ? 0.14 : 0.18;
+function FanStroke({ line, color, opacity }: { line: FunnelLine; color: string; opacity: number }) {
+  const reduced = useReducedMotion();
+  const start = line.points[0];
+  const end = line.points[line.points.length - 1];
+  const x0 = start?.x ?? 0;
+  const x1 = end?.x ?? 0;
+  const y1 = end?.y ?? 0;
+  const y = useSharedValue(start?.y ?? 0);
+  const prev = useRef(start?.y ?? 0);
+
+  useEffect(() => {
+    const next = start?.y ?? 0;
+    if (prev.current === next) {
+      y.value = next;
+      return;
+    }
+    prev.current = next;
+    y.value = reduced ? next : withTiming(next, { duration: 480 });
+  }, [reduced, start?.y, y]);
+
+  const animatedProps = useAnimatedProps(() => {
+    const y0 = y.value;
+    const c1x = x0 + (x1 - x0) * 0.58;
+    const c2x = x0 + (x1 - x0) * 0.32;
+    return {
+      d: `M${x0} ${y0} C${c1x} ${y0}, ${c2x} ${y1}, ${x1} ${y1}`,
+    };
+  });
+
   return (
-    <Svg
-      width={model.width}
-      height={model.height}
-      viewBox={`0 0 ${model.width} ${model.height}`}
-    >
-      {model.lines.map((line) => (
-        <Path
-          key={line.key}
-          d={line.d}
-          stroke={line.up ? c.green : c.red}
-          strokeWidth={1.25}
-          strokeOpacity={line.top ? lead : wash}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      ))}
-      <Path
-        d={`M${model.pill.x + model.pill.w} ${model.pill.y} L${model.pill.x + model.pill.w} ${model.pill.y - 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y - 16}`}
-        stroke={c.soft}
-        strokeWidth={1.25}
-        fill="none"
-      />
-      <Path
-        d={`M${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h} L${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h + 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y + model.pill.h + 16}`}
-        stroke={c.soft}
-        strokeWidth={1.25}
-        fill="none"
-      />
-      {model.curves.map((curve) => (
-        <Path
-          key={curve.key}
-          d={curve.d}
-          stroke={curve.side === "bullish" ? c.green : c.red}
-          strokeWidth={1.35}
-          strokeOpacity={0.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      ))}
-      <Rect
-        x={model.pill.x}
-        y={model.pill.y}
-        width={model.pill.w}
-        height={model.pill.h}
-        rx={8}
-        fill={c.card}
-        stroke={grid}
-      />
-      <SvgText
-        x={model.pill.x + model.pill.w / 2}
-        y={model.pill.y + 15}
-        fontSize={10}
-        fontWeight="700"
-        fill={c.text}
-        textAnchor="middle"
-      >
-        {model.label}
-      </SvgText>
-      {model.cards.map((card) => {
-        const color = card.side === "bullish" ? c.green : c.red;
-        return (
-          <React.Fragment key={card.key}>
-            <Rect
-              x={card.x}
-              y={card.y}
-              width={card.w}
-              height={card.h}
-              rx={5}
-              fill={c.surface}
-              stroke={color}
-              strokeOpacity={card.more ? 0.35 : 0.7}
-              strokeWidth={1}
-            />
-            <SvgText
-              x={card.x + card.w / 2}
-              y={card.y + card.h / 2 + 3}
-              fontSize={8.5}
-              fontWeight="700"
-              fill={card.more ? c.dim : c.text}
-              textAnchor="middle"
-            >
-              {card.symbol}
-            </SvgText>
-          </React.Fragment>
-        );
-      })}
-    </Svg>
+    <AnimatedPath
+      animatedProps={animatedProps}
+      stroke={color}
+      strokeWidth={1.25}
+      strokeOpacity={opacity}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    />
   );
+}
+
+function linePaint(line: FunnelLine, isDark: boolean, green: string, red: string, dim: string) {
+  const color = line.tone === "up" ? green : line.tone === "down" ? red : dim;
+  const opacity = line.tone === "flat" ? (isDark ? 0.4 : 0.48) : line.top ? 0.95 : isDark ? 0.66 : 0.74;
+  return { color, opacity };
 }
 
 export function FlowFunnel({
@@ -181,7 +130,6 @@ export function FlowFunnel({
   const isDark = useIsDark();
   const reduced = useReducedMotion();
   const [width, setWidth] = React.useState(0);
-  const [sharp, setSharp] = useState(reduced);
   const pixelRatio = PixelRatio.get();
   const bullishKey = bullish.join("|");
   const bearishKey = bearish.join("|");
@@ -196,40 +144,23 @@ export function FlowFunnel({
         bearish,
         pixelRatio,
       }),
-    // The joined keys keep the memo off a fresh array identity every poll
-    // when the ranking itself has not moved. `series` still refreshes paths.
+    // Joined keys ignore a fresh array when the ranking itself has not moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [width, series, universe, shortlist, bullishKey, bearishKey, pixelRatio],
   );
 
-  const reveal = useRef(new Animated.Value(0)).current;
   const clock = useRef(new Animated.Value(0)).current;
   const shown = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-  const drew = useRef(false);
 
   useEffect(() => {
     if (width <= 0) return;
-    if (reduced || drew.current) {
-      reveal.setValue(1);
+    if (reduced) {
       shown.setValue(1);
-      drew.current = true;
-      setSharp(true);
       return;
     }
-    drew.current = true;
-    reveal.setValue(0);
-    Animated.timing(reveal, {
-      toValue: 1,
-      duration: 900,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished) {
-        setSharp(true);
-        Animated.timing(shown, { toValue: 1, duration: 220, useNativeDriver: true }).start();
-      }
-    });
-  }, [reduced, reveal, shown, width]);
+    shown.setValue(0);
+    Animated.timing(shown, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [reduced, shown, width]);
 
   useEffect(() => {
     if (!active || reduced || width <= 0) {
@@ -240,7 +171,7 @@ export function FlowFunnel({
     const loop = Animated.loop(
       Animated.timing(clock, {
         toValue: 1,
-        duration: 3400,
+        duration: 3200,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
@@ -249,12 +180,9 @@ export function FlowFunnel({
     return () => loop.stop();
   }, [active, clock, reduced, width]);
 
-  const clipW = reveal.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, Math.max(width, 1)],
-  });
-  const dots = model.curves.filter((curve) => curve.dot);
-  let phase = 0;
+  const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+  const particles = reduced ? [] : model.lines.filter((line) => line.top && line.flow && line.flow.length > 2);
+  const dotColor = isDark ? "#F8FAFC" : c.text;
 
   return (
     <View
@@ -274,27 +202,95 @@ export function FlowFunnel({
     >
       {width > 0 ? (
         <>
-          {sharp ? (
-            <FunnelSvg model={model} />
-          ) : (
-            <Animated.View style={{ width: clipW, height: FUNNEL_HEIGHT, overflow: "hidden" }}>
-              <FunnelSvg model={model} />
-            </Animated.View>
-          )}
-          {dots.map((curve) => {
-            const dotPhase = phase;
-            phase += 0.17;
-            return (
-              <TravelDot
+          <Svg width={model.width} height={model.height} viewBox={`0 0 ${model.width} ${model.height}`}>
+            {model.lines.map((line) => {
+              const paint = linePaint(line, isDark, c.green, c.red, c.dim);
+              return <FanStroke key={line.key} line={line} color={paint.color} opacity={paint.opacity} />;
+            })}
+            <Path
+              d={`M${model.pill.x + model.pill.w} ${model.pill.y} L${model.pill.x + model.pill.w} ${model.pill.y - 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y - 16}`}
+              stroke={c.soft}
+              strokeWidth={1.25}
+              strokeLinecap="round"
+              fill="none"
+            />
+            <Path
+              d={`M${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h} L${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h + 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y + model.pill.h + 16}`}
+              stroke={c.soft}
+              strokeWidth={1.25}
+              strokeLinecap="round"
+              fill="none"
+            />
+            {model.curves.map((curve) => (
+              <Path
                 key={curve.key}
-                curve={curve}
-                clock={clock}
-                phase={dotPhase}
-                color={curve.side === "bullish" ? c.green : c.red}
-                opacity={shown}
+                d={curve.d}
+                stroke={curve.side === "bullish" ? c.green : c.red}
+                strokeWidth={1.35}
+                strokeOpacity={0.85}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
               />
-            );
-          })}
+            ))}
+            <Rect
+              x={model.pill.x}
+              y={model.pill.y}
+              width={model.pill.w}
+              height={model.pill.h}
+              rx={8}
+              fill={c.card}
+              stroke={grid}
+            />
+            <SvgText
+              x={model.pill.x + model.pill.w / 2}
+              y={model.pill.y + 15}
+              fontSize={10}
+              fontWeight="700"
+              fill={c.text}
+              textAnchor="middle"
+            >
+              {model.label}
+            </SvgText>
+            {model.cards.map((card) => {
+              const color = card.side === "bullish" ? c.green : c.red;
+              return (
+                <React.Fragment key={card.key}>
+                  <Rect
+                    x={card.x}
+                    y={card.y}
+                    width={card.w}
+                    height={card.h}
+                    rx={5}
+                    fill={c.surface}
+                    stroke={color}
+                    strokeOpacity={card.more ? 0.35 : 0.7}
+                    strokeWidth={1}
+                  />
+                  <SvgText
+                    x={card.x + card.w / 2}
+                    y={card.y + card.h / 2 + 3}
+                    fontSize={8.5}
+                    fontWeight="700"
+                    fill={card.more ? c.dim : c.text}
+                    textAnchor="middle"
+                  >
+                    {card.symbol}
+                  </SvgText>
+                </React.Fragment>
+              );
+            })}
+          </Svg>
+          {particles.map((line, i) => (
+            <TravelDot
+              key={line.symbol}
+              points={line.flow as Pt[]}
+              clock={clock}
+              phase={i / particles.length}
+              color={dotColor}
+              opacity={shown}
+            />
+          ))}
         </>
       ) : null}
     </View>

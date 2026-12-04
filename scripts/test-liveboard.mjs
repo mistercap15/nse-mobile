@@ -65,8 +65,15 @@ const funnel = geo.buildFunnel({
   bearish: board.bearish.map((r) => r.symbol),
 });
 ok("bracket label is the funnel count", funnel.label === "218 → 40");
-ok("background paths stay capped", funnel.lines.length > 0 && funnel.lines.length <= 64, String(funnel.lines.length));
+ok("fan stays in the sharp range", funnel.lines.length >= 40 && funnel.lines.length <= 80, String(funnel.lines.length));
 ok("paths are finite", funnel.lines.every((line) => line.d && !line.d.includes("NaN")));
+ok("fan starts run top to bottom without a crossing", funnel.lines.every((line, i) => i === 0 || line.points[0].y >= funnel.lines[i - 1].points[0].y - 0.01));
+ok("every thread ends on the node", funnel.lines.every((line) => Math.abs(line.points.at(-1).y - funnel.height / 2) < 1.5));
+ok("bulls sit above bears", (() => {
+  const tones = funnel.lines.map((line) => line.tone);
+  return tones.lastIndexOf("up") < tones.indexOf("down");
+})());
+ok("top names carry a particle through the node", funnel.lines.filter((line) => line.top && line.flow && line.flow.length > line.points.length).length >= 20);
 ok("bull cards sit above the bracket", funnel.cards.filter((c) => c.side === "bullish" && !c.more).every((c) => c.y + c.h < funnel.height / 2));
 ok("bear cards sit below the bracket", funnel.cards.filter((c) => c.side === "bearish" && !c.more).every((c) => c.y > funnel.height / 2));
 const bullCurve = funnel.curves.find((c) => c.symbol === "BANKBARODA");

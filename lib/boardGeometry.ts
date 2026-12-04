@@ -3,6 +3,8 @@
 
 export const FUNNEL_HEIGHT = 308;
 export const FLOW_LINE_CAP = 64;
+/** Visible threads in the left fan. Enough to read as the whole book, few enough to stay sharp. */
+export const FAN_LINE_CAP = 72;
 export const FUNNEL_NAMED = 5;
 export const BOARD_ROW_H = 108;
 export const CANDLE_CHART_H = 220;
@@ -45,9 +47,16 @@ export interface FunnelCurve {
 
 export interface FunnelLine {
   key: string;
+  symbol: string;
+  /** Bullish green, bearish red, chop or flat grey. */
+  tone: "up" | "down" | "flat";
   up: boolean;
   top: boolean;
   d: string;
+  /** Samples along the left fan, start at the left edge and end at the node. */
+  points: Pt[];
+  /** Left fan, across the node, then out to that name's card. Null when the line has no particle. */
+  flow: Pt[] | null;
 }
 
 export interface FunnelGeometry {
@@ -222,33 +231,6 @@ function crisp(n: number, ratio: number): number {
   return Math.round(n * r) / r;
 }
 
-/**
- * Catmull-Rom smoothed to cubics, with coordinates on the device pixel grid.
- * A chain of short line segments antialiases into a blur; one curve does not.
- */
-function smoothPath(pts: Pt[], ratio = 1): string {
-  if (pts.length < 2) return "";
-  const p = pts.map((pt) => ({ x: crisp(pt.x, ratio), y: crisp(pt.y, ratio) }));
-  const fmt = (pt: Pt) => `${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`;
-  let d = `M${fmt(p[0])}`;
-  for (let i = 0; i < p.length - 1; i++) {
-    const p0 = p[Math.max(i - 1, 0)];
-    const p1 = p[i];
-    const p2 = p[i + 1];
-    const p3 = p[Math.min(i + 2, p.length - 1)];
-    const c1 = {
-      x: crisp(p1.x + (p2.x - p0.x) / 6, ratio),
-      y: crisp(p1.y + (p2.y - p0.y) / 6, ratio),
-    };
-    const c2 = {
-      x: crisp(p2.x - (p3.x - p1.x) / 6, ratio),
-      y: crisp(p2.y - (p3.y - p1.y) / 6, ratio),
-    };
-    d += ` C${fmt(c1)} ${fmt(c2)} ${fmt(p2)}`;
-  }
-  return d;
-}
-
 /** Same route the ranked rows and the pick cards push. */
 export function boardSymbolHref(symbol: string): string {
   return `/board/${encodeURIComponent(symbol.trim().toUpperCase())}`;
@@ -279,6 +261,75 @@ function curveBetween(x0: number, y0: number, x1: number, y1: number): { d: stri
     `M${p0.x.toFixed(1)} ${p0.y.toFixed(1)} ` +
     `C${p1.x.toFixed(1)} ${p1.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}, ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`;
   return { d, points };
+}
+
+function fanTone(series: FlowPath): "up" | "down" | "flat" {
+  if (series.choppy || series.strength == null || !Number.isFinite(series.strength)) return "flat";
+  if (Math.abs(series.strength) < 0.05) return "flat";
+  return series.strength > 0 ? "up" : "down";
+}
+
+/** Keep every top-20 name, then spread the spare slots evenly through the rest of the band. */
+function takeBand(items: FlowPath[], cap: number): FlowPath[] {
+  const sorted = items.slice().sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0));
+  if (sorted.length <= cap) return sorted;
+  const top = sorted.filter((s) => s.top20);
+  const rest = sorted.filter((s) => !s.top20);
+  const room = Math.max(0, cap - top.length);
+  const picked: FlowPath[] = [];
+  if (room > 0 && rest.length) {
+    for (let i = 0; i < room; i++) {
+      const idx = Math.round(((i + 0.5) * rest.length) / room - 0.5);
+      picked.push(rest[clamp(idx, 0, rest.length - 1)]);
+    }
+  }
+  const seen = new Set<string>();
+  const out: FlowPath[] = [];
+  for (const series of room > 0 ? [...top, ...picked] : top.slice(0, cap)) {
+    if (seen.has(series.s)) continue;
+    seen.add(series.s);
+    out.push(series);
+  }
+  return out.sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0));
+}
+
+/**
+ * One nested cubic per name. Starts are evenly spaced in strength order
+ * (bulls, then greys, then bears) and every curve ends on the same node, so
+ * the threads cannot cross.
+ */
+function buildFan(args: {
+  series: FlowPath[];
+  height: number;
+  centerY: number;
+  pixelRatio: number;
+  x0: number;
+  x1: number;
+}): FunnelLine[] {
+  const bulls = takeBand(args.series.filter((s) => fanTone(s) === "up"), 28);
+  const greys = takeBand(args.series.filter((s) => fanTone(s) === "flat"), 16);
+  const bears = takeBand(args.series.filter((s) => fanTone(s) === "down"), 28);
+  const ordered = [...bulls, ...greys, ...bears];
+  const n = ordered.length;
+  const pad = 12;
+  const y1 = crisp(args.centerY, args.pixelRatio);
+  const x0 = crisp(args.x0, args.pixelRatio);
+  const x1 = crisp(args.x1, args.pixelRatio);
+  return ordered.map((series, i) => {
+    const y0 = crisp(n === 1 ? args.centerY : pad + ((args.height - pad * 2) * i) / (n - 1), args.pixelRatio);
+    const tone = fanTone(series);
+    const built = curveBetween(x0, y0, x1, y1);
+    return {
+      key: series.s,
+      symbol: series.s,
+      tone,
+      up: tone === "up",
+      top: series.top20,
+      d: built.d,
+      points: built.points,
+      flow: null,
+    };
+  });
 }
 
 function emptyFunnel(width: number): FunnelGeometry {
@@ -321,29 +372,13 @@ export function buildFunnel(args: {
     w: pillW,
     h: pillH,
   };
-  const endX = pill.x - 4;
-  const chosen = selectFlowSeries(args.series, FLOW_LINE_CAP);
-  const lines: FunnelLine[] = [];
-  chosen.forEach((series, idx) => {
-    const filled = forwardFill(series.p);
-    if (filled.length < 2) return;
-    const samples = thin(filled, 16);
-    const pts: Pt[] = [];
-    for (let i = 0; i < samples.length; i++) {
-      const t = samples.length === 1 ? 1 : i / (samples.length - 1);
-      const x = 2 + (endX - 2) * t;
-      const converge = (1 - t) * (1 - t);
-      const half = 8 + converge * (height * 0.46 - 8);
-      const norm = clamp(samples[i], -5, 5) / 5;
-      pts.push({ x, y: centerY - norm * half });
-    }
-    const last = samples[samples.length - 1];
-    lines.push({
-      key: `${series.s}-${idx}`,
-      up: last >= 0,
-      top: series.top20,
-      d: smoothPath(pts, pixelRatio),
-    });
+  const lines = buildFan({
+    series: args.series,
+    height,
+    centerY,
+    pixelRatio,
+    x0: 2,
+    x1: pill.x + 2,
   });
 
   const curveStartX = pill.x + pill.w + 6;
@@ -403,6 +438,18 @@ export function buildFunnel(args: {
 
   place("bullish", args.bullish);
   place("bearish", args.bearish);
+
+  const rightBySymbol = new Map(curves.map((curve) => [curve.symbol, curve]));
+  for (const line of lines) {
+    if (!line.top) continue;
+    const right = rightBySymbol.get(line.symbol);
+    const across: Pt[] = [
+      { x: pill.x + pill.w * 0.35, y: centerY },
+      { x: pill.x + pill.w * 0.7, y: centerY },
+      { x: curveStartX, y: centerY },
+    ];
+    line.flow = right ? [...line.points, ...across, ...right.points] : [...line.points, ...across];
+  }
 
   return {
     width,

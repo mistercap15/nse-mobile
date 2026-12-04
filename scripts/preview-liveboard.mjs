@@ -66,7 +66,7 @@ function tone(tag) {
   return "dim";
 }
 
-function funnelSvg(theme, width) {
+function funnelSvg(theme, width, travel = 0.42) {
   const model = geo.buildFunnel({
     width,
     series: flow.series,
@@ -76,20 +76,24 @@ function funnelSvg(theme, width) {
     bearish: board.bearish.map((r) => r.symbol),
     pixelRatio: 2,
   });
+  const dark = theme.bg === "#000000";
   const lines = model.lines.map((line) => {
-    const color = line.up ? theme.green : theme.red;
-    const dark = theme.bg === "#000000";
-    const opacity = line.top ? (dark ? 0.42 : 0.5) : (dark ? 0.14 : 0.18);
+    const color = line.tone === "up" ? theme.green : line.tone === "down" ? theme.red : theme.dim;
+    const opacity = line.tone === "flat" ? (dark ? 0.4 : 0.48) : line.top ? 0.95 : (dark ? 0.66 : 0.74);
     return `<path d="${line.d}" stroke="${color}" stroke-opacity="${opacity}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   }).join("");
   const curves = model.curves.map((curve) => {
     const color = curve.side === "bullish" ? theme.green : theme.red;
-    return `<path d="${curve.d}" stroke="${color}" stroke-opacity="0.8" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+    return `<path d="${curve.d}" stroke="${color}" stroke-opacity="0.85" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   }).join("");
-  const dots = model.curves.filter((c) => c.dot).map((curve, i) => {
-    const pt = curve.points[Math.min(curve.points.length - 1, 4 + (i % 5) * 2)];
-    const color = curve.side === "bullish" ? theme.green : theme.red;
-    return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.6" fill="${color}"/>`;
+  const movers = model.lines.filter((line) => line.top && line.flow && line.flow.length > 2);
+  const dots = movers.map((line, i) => {
+    const pts = line.flow;
+    const t = (travel + i / movers.length) % 1;
+    const idx = Math.round(t * (pts.length - 1));
+    const pt = pts[idx];
+    const fill = dark ? "#F8FAFC" : theme.text;
+    return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.6" fill="${fill}"/>`;
   }).join("");
   const x = model.pill.x + model.pill.w;
   const bracket =
@@ -234,7 +238,7 @@ function shell(theme, body, active = "Research") {
   return `<!doctype html><html><head><meta charset="utf-8"><style>${css(theme)}</style></head><body>${body}${tabs(theme, active)}</body></html>`;
 }
 
-function boardPage(theme, view) {
+function boardPage(theme, view, travel = 0.42) {
   const t = THEMES[theme];
   const sub = geo.statusLine(board);
   const sectors = ["All", ...Array.from(new Set([...board.bullish, ...board.bearish].map((r) => r.sector))).sort()];
@@ -248,7 +252,7 @@ function boardPage(theme, view) {
       <div class="count"><b style="color:${t.green}">${board.counts.bullish}</b><span>BULLISH</span></div>
       <div class="count"><b style="color:${t.red}">${board.counts.bearish}</b><span>BEARISH</span></div>
     </div>`;
-  const funnel = `<div class="funnel">${funnelSvg(t, 362)}</div>`;
+  const funnel = `<div class="funnel">${funnelSvg(t, 362, travel)}</div>`;
   const picks = `<h3>Bullish picks</h3><div class="scroller">${board.picks.bullish.map((r) => pick(r, "bullish", t)).join("")}</div>
     <h3>Bearish picks</h3><div class="scroller">${board.picks.bearish.map((r) => pick(r, "bearish", t)).join("")}</div>`;
   const filters = `<div class="filters"><div class="seg"><span class="on">Bullish</span><span>Bearish</span><span>All</span></div>${sectors.map((name, i) => `<span class="sector${i === 0 ? " on" : ""}">${esc(name)}</span>`).join("")}</div>`;
@@ -296,8 +300,12 @@ mkdirSync(shotDir, { recursive: true });
 const pages = {
   "research-dark": researchPage("dark"),
   "research-light": researchPage("light"),
-  "live-board-dark": boardPage("dark", "hero"),
-  "live-board-light": boardPage("light", "hero"),
+  "live-board-dark": boardPage("dark", "hero", 0.38),
+  "live-board-light": boardPage("light", "hero", 0.38),
+  "flow-frame-1": boardPage("dark", "hero", 0.08),
+  "flow-frame-2": boardPage("dark", "hero", 0.33),
+  "flow-frame-3": boardPage("dark", "hero", 0.58),
+  "flow-frame-4": boardPage("dark", "hero", 0.84),
 };
 for (const [name, html] of Object.entries(pages)) {
   writeFileSync(join(outDir, `${name}.html`), html);
