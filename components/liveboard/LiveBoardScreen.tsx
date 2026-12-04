@@ -11,7 +11,6 @@ import {
 } from "react-native";
 import {
   BOARD_ROW_H,
-  FUNNEL_HEIGHT,
   choppyFooter,
   oiTagTone,
   rankShifts,
@@ -37,7 +36,7 @@ import {
 } from "@/lib/theme";
 import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, Segmented, SkeletonScreen } from "@/components/ui";
 import Svg, { Path } from "react-native-svg";
-import { FlowFunnel, pauseFunnelNow } from "./FlowFunnel";
+import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
 import { SymbolChartModal } from "./SymbolChartModal";
 
@@ -331,10 +330,9 @@ export function LiveBoardScreen() {
   const c = useColors();
   const [chartSymbol, setChartSymbol] = useState<string | null>(null);
   const boardEngaged = chartSymbol == null;
-  const { board, flow, polling } = useLiveBoard(boardEngaged);
+  const { board, flow } = useLiveBoard(boardEngaged);
   const zonesQuery = useZonesBoard(boardEngaged);
   const openChart = (symbol: string) => {
-    pauseFunnelNow();
     setChartSymbol(symbol);
   };
   const [side, setSide] = useState<Side>("bullish");
@@ -405,20 +403,6 @@ export function LiveBoardScreen() {
   }, [orderKey]);
 
   const [pulling, setPulling] = useState(false);
-  const [scrolling, setScrolling] = useState(false);
-  const [funnelOnScreen, setFunnelOnScreen] = useState(true);
-  const resumeScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pauseMotion = () => {
-    if (resumeScroll.current) clearTimeout(resumeScroll.current);
-    setScrolling(true);
-  };
-  const resumeMotion = () => {
-    if (resumeScroll.current) clearTimeout(resumeScroll.current);
-    resumeScroll.current = setTimeout(() => setScrolling(false), 90);
-  };
-  useEffect(() => () => {
-    if (resumeScroll.current) clearTimeout(resumeScroll.current);
-  }, []);
   const onRefresh = () => {
     setPulling(true);
     void Promise.all([board.refetch(), flow.refetch()]).finally(() => setPulling(false));
@@ -460,7 +444,6 @@ export function LiveBoardScreen() {
             shortlist={shortlist}
             bullish={data.bullish.map((row) => row.symbol)}
             bearish={data.bearish.map((row) => row.symbol)}
-            active={polling && !scrolling && funnelOnScreen && chartSymbol == null}
           />
         </View>
 
@@ -536,15 +519,6 @@ export function LiveBoardScreen() {
     <ScrollView
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
       keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={32}
-      onScrollBeginDrag={pauseMotion}
-      onMomentumScrollBegin={pauseMotion}
-      onMomentumScrollEnd={resumeMotion}
-      onScrollEndDrag={resumeMotion}
-      onScroll={(e) => {
-        const on = e.nativeEvent.contentOffset.y < FUNNEL_HEIGHT + 160;
-        setFunnelOnScreen((prev) => (prev === on ? prev : on));
-      }}
       refreshControl={
         <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />
       }
