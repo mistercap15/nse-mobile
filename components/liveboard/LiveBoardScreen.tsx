@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Pressable,
   RefreshControl,
@@ -11,19 +12,22 @@ import {
 import { useRouter } from "expo-router";
 import {
   BOARD_ROW_H,
+  boardSymbolHref,
   choppyFooter,
   oiTagTone,
   rankShifts,
+  shouldShowBoardLoader,
   sparklinePath,
   strengthBarPct,
   vwapBadge,
   type OiTone,
 } from "@/lib/boardGeometry";
-import { boardErrorInfo, useLiveBoard, type BoardRow } from "@/lib/board";
+import { boardErrorInfo, cachedBoard, cachedFlow, useLiveBoard, type BoardRow } from "@/lib/board";
 import { num, pct } from "@/lib/format";
 import {
   Radius,
   Spacing,
+  TAB_BAR_CLEARANCE,
   Type,
   deltaColor,
   useColors,
@@ -111,9 +115,19 @@ function StrengthBar({ strength, color }: { strength: number | null; color: stri
 
 function PickCard({ row, side }: { row: BoardRow; side: "bullish" | "bearish" }) {
   const c = useColors();
+  const router = useRouter();
   const color = side === "bullish" ? c.green : c.red;
   const tone = oiTagTone(row.oi_tag);
   return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${row.symbol}`}
+      onPress={() => router.push(boardSymbolHref(row.symbol) as never)}
+      style={({ pressed }) => [
+        styles.pickPress,
+        pressed ? { opacity: 0.72, transform: [{ scale: 0.98 }] } : null,
+      ]}
+    >
     <Card stripe={color} style={styles.pick}>
       <View style={{ padding: Spacing.sm + 2, paddingLeft: Spacing.md }}>
         <View style={styles.pickHead}>
@@ -135,6 +149,7 @@ function PickCard({ row, side }: { row: BoardRow; side: "bullish" | "bearish" })
         ) : null}
       </View>
     </Card>
+    </Pressable>
   );
 }
 
@@ -218,9 +233,9 @@ function BoardRowCard({
     <Animated.View style={{ height: BOARD_ROW_H, transform: [{ translateY: ty }] }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${row.symbol}, rank ${row.rank ?? ""}`}
-        onPress={() => router.push(`/board/${row.symbol}` as never)}
-        style={{ height: BOARD_ROW_H - 8 }}
+        accessibilityLabel={`Open ${row.symbol}`}
+        onPress={() => router.push(boardSymbolHref(row.symbol) as never)}
+        style={({ pressed }) => ({ height: BOARD_ROW_H - 8, opacity: pressed ? 0.72 : 1 })}
       >
         <Card stripe={color} style={{ flex: 1 }}>
           <View style={{ flex: 1, paddingVertical: 8, paddingRight: 10, paddingLeft: 12 }}>
@@ -277,26 +292,29 @@ export function LiveBoardScreen() {
   const [side, setSide] = useState<Side>("bullish");
   const [sector, setSector] = useState("All");
 
+  const snapshot = board.data ?? cachedBoard();
+  const flowSnapshot = flow.data ?? cachedFlow();
+
   useEffect(() => {
-    publishBoardStatus(board.data);
-  }, [board.data]);
+    publishBoardStatus(snapshot);
+  }, [snapshot]);
 
   const paths = useMemo(() => {
     const map = new Map<string, (number | null)[]>();
-    for (const series of flow.data?.series ?? []) map.set(series.s, series.p);
+    for (const series of flowSnapshot?.series ?? []) map.set(series.s, series.p);
     return map;
-  }, [flow.data]);
+  }, [flowSnapshot]);
 
   const sectors = useMemo(() => {
     const names = new Set<string>();
-    for (const row of [...(board.data?.bullish ?? []), ...(board.data?.bearish ?? [])]) {
+    for (const row of [...(snapshot?.bullish ?? []), ...(snapshot?.bearish ?? [])]) {
       if (row.sector) names.add(row.sector);
     }
     return ["All", ...Array.from(names).sort((a, b) => a.localeCompare(b))];
-  }, [board.data]);
+  }, [snapshot]);
 
   const rows = useMemo(() => {
-    const data = board.data;
+    const data = snapshot;
     if (!data) return [];
     let list: BoardRow[];
     if (side === "bullish") list = data.bullish;
@@ -308,7 +326,7 @@ export function LiveBoardScreen() {
     }
     if (sector !== "All") list = list.filter((row) => row.sector === sector);
     return list;
-  }, [board.data, sector, side]);
+  }, [snapshot, sector, side]);
 
   const orderKey = rows.map((row) => row.symbol).join("|");
   const filterKey = `${side}|${sector}`;
@@ -329,24 +347,26 @@ export function LiveBoardScreen() {
     prevOrder.current = orderKey ? orderKey.split("|") : [];
   }, [orderKey]);
 
-  const refreshing = board.isRefetching || flow.isRefetching;
+  const [pulling, setPulling] = useState(false);
   const onRefresh = () => {
-    void board.refetch();
-    void flow.refetch();
+    setPulling(true);
+    void Promise.all([board.refetch(), flow.refetch()]).finally(() => setPulling(false));
   };
 
+  const syncing = !!(snapshot && (board.isFetching || flow.isFetching) && !pulling);
+
   let body: React.ReactNode;
-  if (board.isPending && !board.data) {
+  if (shouldShowBoardLoader(snapshot != null, board.isPending)) {
     body = <SkeletonScreen />;
-  } else if (board.isError && !board.data) {
+  } else if (board.isError && !snapshot) {
     const info = boardErrorInfo(board.error);
     body = info.kind === "empty"
       ? <EmptyState title="Market closed" hint={info.message} emoji="🌙" />
       : <ErrorState message={info.message} onRetry={() => void board.refetch()} />;
-  } else if (board.data) {
-    const data = board.data;
-    const universe = flow.data?.funnel.universe ?? data.counts.universe;
-    const shortlist = flow.data?.funnel.shortlist ?? data.counts.bullish + data.counts.bearish;
+  } else if (snapshot) {
+    const data = snapshot;
+    const universe = flowSnapshot?.funnel.universe ?? data.counts.universe;
+    const shortlist = flowSnapshot?.funnel.shortlist ?? data.counts.bullish + data.counts.bearish;
     body = (
       <View>
         <View style={styles.chips}>
@@ -364,7 +384,7 @@ export function LiveBoardScreen() {
 
         <View style={{ marginTop: Spacing.md }}>
           <FlowFunnel
-            series={flow.data?.series ?? []}
+            series={flowSnapshot?.series ?? []}
             universe={universe}
             shortlist={shortlist}
             bullish={data.bullish.map((row) => row.symbol)}
@@ -428,21 +448,26 @@ export function LiveBoardScreen() {
           )}
         </View>
 
-        <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", textAlign: "center", marginTop: Spacing.sm }}>
+        <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", textAlign: "center", marginTop: Spacing.md }}>
           {choppyFooter(data.choppy_count)}
         </Text>
       </View>
     );
+  } else {
+    body = <EmptyState title="Market closed" hint="No session to show yet." emoji="🌙" />;
   }
 
   return (
     <ScrollView
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
-        <RefreshControl refreshing={refreshing && !!board.data} onRefresh={onRefresh} tintColor={c.accent} />
+        <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />
       }
     >
+      {syncing ? (
+        <ActivityIndicator pointerEvents="none" size="small" color={c.accent} style={styles.sync} />
+      ) : null}
       {body}
     </ScrollView>
   );
@@ -461,7 +486,8 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     gap: 6,
   },
-  pick: { width: 210 },
+  pickPress: { width: 210, minHeight: 44 },
+  pick: { width: 210, minHeight: 44 },
   pickHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   barRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   track: { flex: 1, height: 6, borderRadius: 3, overflow: "hidden" },
@@ -469,9 +495,17 @@ const styles = StyleSheet.create({
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   filters: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
   sector: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: Radius.full,
     borderWidth: 1,
+    justifyContent: "center",
+  },
+  sync: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    zIndex: 2,
   },
 });

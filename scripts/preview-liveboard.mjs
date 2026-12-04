@@ -74,16 +74,17 @@ function funnelSvg(theme, width) {
     shortlist: flow.funnel.shortlist,
     bullish: board.bullish.map((r) => r.symbol),
     bearish: board.bearish.map((r) => r.symbol),
+    pixelRatio: 2,
   });
   const lines = model.lines.map((line) => {
     const color = line.up ? theme.green : theme.red;
-    const opacity = line.top ? 0.55 : 0.2;
-    const widthPx = line.top ? 1.15 : 0.8;
-    return `<path d="${line.d}" stroke="${color}" stroke-opacity="${opacity}" stroke-width="${widthPx}" fill="none"/>`;
+    const dark = theme.bg === "#000000";
+    const opacity = line.top ? (dark ? 0.42 : 0.5) : (dark ? 0.14 : 0.18);
+    return `<path d="${line.d}" stroke="${color}" stroke-opacity="${opacity}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   }).join("");
   const curves = model.curves.map((curve) => {
     const color = curve.side === "bullish" ? theme.green : theme.red;
-    return `<path d="${curve.d}" stroke="${color}" stroke-opacity="0.8" stroke-width="1.35" fill="none"/>`;
+    return `<path d="${curve.d}" stroke="${color}" stroke-opacity="0.8" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   }).join("");
   const dots = model.curves.filter((c) => c.dot).map((curve, i) => {
     const pt = curve.points[Math.min(curve.points.length - 1, 4 + (i % 5) * 2)];

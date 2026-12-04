@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, PixelRatio, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
 import {
   FUNNEL_HEIGHT,
@@ -64,15 +64,26 @@ function FunnelSvg({ model }: { model: FunnelGeometry }) {
   const c = useColors();
   const isDark = useIsDark();
   const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+  // One width for every stroke. Sub-pixel widths and stacked opacity are what
+  // turned the left-hand bundle into a blur. Light colours are darker, so they
+  // can sit a little stronger without muddying.
+  const lead = isDark ? 0.42 : 0.5;
+  const wash = isDark ? 0.14 : 0.18;
   return (
-    <Svg width={model.width} height={model.height}>
+    <Svg
+      width={model.width}
+      height={model.height}
+      viewBox={`0 0 ${model.width} ${model.height}`}
+    >
       {model.lines.map((line) => (
         <Path
           key={line.key}
           d={line.d}
           stroke={line.up ? c.green : c.red}
-          strokeWidth={line.top ? 1.15 : 0.8}
-          strokeOpacity={line.top ? 0.55 : 0.2}
+          strokeWidth={1.25}
+          strokeOpacity={line.top ? lead : wash}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           fill="none"
         />
       ))}
@@ -95,6 +106,8 @@ function FunnelSvg({ model }: { model: FunnelGeometry }) {
           stroke={curve.side === "bullish" ? c.green : c.red}
           strokeWidth={1.35}
           strokeOpacity={0.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           fill="none"
         />
       ))}
@@ -168,6 +181,8 @@ export function FlowFunnel({
   const isDark = useIsDark();
   const reduced = useReducedMotion();
   const [width, setWidth] = React.useState(0);
+  const [sharp, setSharp] = useState(reduced);
+  const pixelRatio = PixelRatio.get();
   const bullishKey = bullish.join("|");
   const bearishKey = bearish.join("|");
   const model = useMemo(
@@ -179,11 +194,12 @@ export function FlowFunnel({
         shortlist,
         bullish,
         bearish,
+        pixelRatio,
       }),
     // The joined keys keep the memo off a fresh array identity every poll
     // when the ranking itself has not moved. `series` still refreshes paths.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [width, series, universe, shortlist, bullishKey, bearishKey],
+    [width, series, universe, shortlist, bullishKey, bearishKey, pixelRatio],
   );
 
   const reveal = useRef(new Animated.Value(0)).current;
@@ -197,17 +213,19 @@ export function FlowFunnel({
       reveal.setValue(1);
       shown.setValue(1);
       drew.current = true;
+      setSharp(true);
       return;
     }
     drew.current = true;
     reveal.setValue(0);
     Animated.timing(reveal, {
       toValue: 1,
-      duration: 1100,
+      duration: 900,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start(({ finished }) => {
       if (finished) {
+        setSharp(true);
         Animated.timing(shown, { toValue: 1, duration: 220, useNativeDriver: true }).start();
       }
     });
@@ -244,6 +262,7 @@ export function FlowFunnel({
         const next = Math.round(e.nativeEvent.layout.width);
         setWidth((prev) => (prev === next ? prev : next));
       }}
+      collapsable={false}
       style={[
         styles.frame,
         {
@@ -255,9 +274,13 @@ export function FlowFunnel({
     >
       {width > 0 ? (
         <>
-          <Animated.View style={{ width: clipW, overflow: "hidden" }}>
+          {sharp ? (
             <FunnelSvg model={model} />
-          </Animated.View>
+          ) : (
+            <Animated.View style={{ width: clipW, height: FUNNEL_HEIGHT, overflow: "hidden" }}>
+              <FunnelSvg model={model} />
+            </Animated.View>
+          )}
           {dots.map((curve) => {
             const dotPhase = phase;
             phase += 0.17;

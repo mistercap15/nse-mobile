@@ -217,6 +217,48 @@ function pathFrom(pts: Pt[]): string {
   return d;
 }
 
+function crisp(n: number, ratio: number): number {
+  const r = ratio > 0 ? ratio : 1;
+  return Math.round(n * r) / r;
+}
+
+/**
+ * Catmull-Rom smoothed to cubics, with coordinates on the device pixel grid.
+ * A chain of short line segments antialiases into a blur; one curve does not.
+ */
+function smoothPath(pts: Pt[], ratio = 1): string {
+  if (pts.length < 2) return "";
+  const p = pts.map((pt) => ({ x: crisp(pt.x, ratio), y: crisp(pt.y, ratio) }));
+  const fmt = (pt: Pt) => `${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`;
+  let d = `M${fmt(p[0])}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[Math.max(i - 1, 0)];
+    const p1 = p[i];
+    const p2 = p[i + 1];
+    const p3 = p[Math.min(i + 2, p.length - 1)];
+    const c1 = {
+      x: crisp(p1.x + (p2.x - p0.x) / 6, ratio),
+      y: crisp(p1.y + (p2.y - p0.y) / 6, ratio),
+    };
+    const c2 = {
+      x: crisp(p2.x - (p3.x - p1.x) / 6, ratio),
+      y: crisp(p2.y - (p3.y - p1.y) / 6, ratio),
+    };
+    d += ` C${fmt(c1)} ${fmt(c2)} ${fmt(p2)}`;
+  }
+  return d;
+}
+
+/** Same route the ranked rows and the pick cards push. */
+export function boardSymbolHref(symbol: string): string {
+  return `/board/${encodeURIComponent(symbol.trim().toUpperCase())}`;
+}
+
+/** Full-screen skeleton only before the first payload. A refresh keeps the last board. */
+export function shouldShowBoardLoader(hasData: boolean, isPending: boolean): boolean {
+  return isPending && !hasData;
+}
+
 function cubic(t: number, p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt {
   const u = 1 - t;
   return {
@@ -259,8 +301,11 @@ export function buildFunnel(args: {
   shortlist: number;
   bullish: string[];
   bearish: string[];
+  /** Device pixel ratio. Coordinates snap to that grid so strokes stay sharp. */
+  pixelRatio?: number;
 }): FunnelGeometry {
   const width = args.width;
+  const pixelRatio = args.pixelRatio ?? 1;
   if (width < 40) return emptyFunnel(width);
   const height = FUNNEL_HEIGHT;
   const centerY = height / 2;
@@ -282,7 +327,7 @@ export function buildFunnel(args: {
   chosen.forEach((series, idx) => {
     const filled = forwardFill(series.p);
     if (filled.length < 2) return;
-    const samples = thin(filled, 32);
+    const samples = thin(filled, 16);
     const pts: Pt[] = [];
     for (let i = 0; i < samples.length; i++) {
       const t = samples.length === 1 ? 1 : i / (samples.length - 1);
@@ -297,7 +342,7 @@ export function buildFunnel(args: {
       key: `${series.s}-${idx}`,
       up: last >= 0,
       top: series.top20,
-      d: pathFrom(pts),
+      d: smoothPath(pts, pixelRatio),
     });
   });
 

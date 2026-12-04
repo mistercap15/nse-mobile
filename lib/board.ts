@@ -209,20 +209,53 @@ export function useBoardMarket() {
   });
 }
 
-function useBoardPolling(enabled: boolean) {
+const BOARD_GC_MS = 30 * 60_000;
+
+// Survives leaving the screen. The query cache does too; this covers the
+// first paint if the observer remounts before it has read the cache.
+let memoryBoard: BoardPayload | undefined;
+let memoryFlow: FlowPayload | undefined;
+
+export function cachedBoard(): BoardPayload | undefined {
+  return memoryBoard;
+}
+
+export function cachedFlow(): FlowPayload | undefined {
+  return memoryFlow;
+}
+
+function useBoardPolling(polling: boolean) {
   const board = useQuery({
     queryKey: ["live-board", "snapshot"],
-    queryFn: fetchBoard,
-    enabled,
+    queryFn: async () => {
+      const next = await fetchBoard();
+      memoryBoard = next;
+      return next;
+    },
+    enabled: true,
     staleTime: 4_000,
-    refetchInterval: enabled ? (q) => pollIntervalMs(q.state.data?.market_state) : false,
+    gcTime: BOARD_GC_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => memoryBoard,
+    refetchInterval: polling ? (q) => pollIntervalMs(q.state.data?.market_state) : false,
   });
   const flow = useQuery({
     queryKey: ["live-board", "flow"],
-    queryFn: fetchFlow,
-    enabled,
+    queryFn: async () => {
+      const next = await fetchFlow();
+      memoryFlow = next;
+      return next;
+    },
+    enabled: true,
     staleTime: 10_000,
-    refetchInterval: enabled ? (q) => flowPollIntervalMs(q.state.data?.market_state) : false,
+    gcTime: BOARD_GC_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => memoryFlow,
+    refetchInterval: polling ? (q) => flowPollIntervalMs(q.state.data?.market_state) : false,
   });
   return { board, flow };
 }
