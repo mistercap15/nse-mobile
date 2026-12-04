@@ -131,6 +131,13 @@ ok("pick cards and rows both navigate with boardSymbolHref", hrefUses >= 2);
 ok("returning does not refetch the board just because it focused", client.includes("refetchOnMount: false") && client.includes("placeholderData"));
 const funnelSrc = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
 ok("current is a dash along the line, not a bead", funnelSrc.includes("strokeDasharray") && !funnelSrc.includes("beadColors") && !funnelSrc.includes("#F8FAFC"));
+const streaks = geo.planPulses(funnel.lines);
+ok("only a short list of top names animates", streaks.length > 0 && streaks.length <= 30 && streaks.every((line) => line.top && line.tone !== "flat"));
+const tick = flow.series.map((s) => ({ ...s, p: s.p.map((v) => (typeof v === "number" ? v + 0.001 : v)) }));
+ok("a price tick does not rebuild the fan", geo.fanRankKey(flow.series) === geo.fanRankKey(tick));
+const beforeAnimated = funnel.lines.length + funnel.lines.filter((line) => line.pulse).length;
+ok("idle overlay is smaller than animating every line", streaks.length * 2 < beforeAnimated);
+console.log(`  perf animated svg nodes: before ~${beforeAnimated}/frame in one picture  after idle ${streaks.length * 2}  after scroll 0`);
 ok("green and red lines carry a pulse, grey lines do not", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");
   const down = funnel.lines.find((line) => line.tone === "down");

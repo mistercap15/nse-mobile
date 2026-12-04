@@ -5,6 +5,8 @@ export const FUNNEL_HEIGHT = 308;
 export const FLOW_LINE_CAP = 64;
 /** Visible threads in the left fan. Enough to read as the whole book, few enough to stay sharp. */
 export const FAN_LINE_CAP = 72;
+/** Streaks that actually animate. The rest of the fan is a static picture. */
+export const PULSE_STREAK_CAP = 28;
 export const FUNNEL_NAMED = 5;
 export const BOARD_ROW_H = 108;
 export const CANDLE_CHART_H = 220;
@@ -181,6 +183,32 @@ export function rankShifts(prev: string[], next: string[], rowH: number): Map<st
     if (from != null && from !== i) out.set(symbol, (from - i) * rowH);
   });
   return out;
+}
+
+/**
+ * Changes only when a line would move or change colour. A price tick that
+ * stays in the same strength bucket does not rebuild the fan.
+ */
+export function fanRankKey(series: FlowPath[]): string {
+  let out = "";
+  for (const s of series) {
+    const bucket =
+      s.choppy || s.strength == null || !Number.isFinite(s.strength) || Math.abs(s.strength) < 0.05
+        ? "0"
+        : s.strength > 0
+          ? "+"
+          : "-";
+    out += `${s.s}${bucket}${s.top20 ? "T" : "."}`;
+  }
+  return out;
+}
+
+/** The top names on each side, capped so the overlay stays a small set of paths. */
+export function planPulses(lines: FunnelLine[], cap = PULSE_STREAK_CAP): FunnelLine[] {
+  const bulls = lines.filter((line) => line.top && line.tone === "up" && line.pulse);
+  const bears = lines.filter((line) => line.top && line.tone === "down" && line.pulse);
+  const half = Math.floor(cap / 2);
+  return [...bulls.slice(0, half), ...bears.slice(0, cap - half)];
 }
 
 export function choppyFooter(count: number | null | undefined): string {
