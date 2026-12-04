@@ -7,6 +7,13 @@ export const FLOW_LINE_CAP = 64;
 export const FAN_LINE_CAP = 72;
 /** Streaks that actually animate. The rest of the fan is a static picture. */
 export const PULSE_STREAK_CAP = 28;
+
+/**
+ * One clock cycle for the funnel streaks. Top-name speeds sit near 1.1–1.5,
+ * so a pass lands between 10 and 14 seconds. That is a bit over 3× the old
+ * 4 second clock, which the speed multiplier was finishing even sooner.
+ */
+export const FUNNEL_CLOCK_MS = 15_500;
 export const FUNNEL_NAMED = 5;
 export const BOARD_ROW_H = 108;
 export const CANDLE_CHART_H = 220;

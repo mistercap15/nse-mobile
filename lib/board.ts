@@ -304,20 +304,20 @@ function useBoardPolling(polling: boolean) {
   return { board, flow };
 }
 
-/** Polls only while this screen is focused and the app is in the foreground. */
-export function useLiveBoard() {
+/** Polls only while this screen is focused, the app is in front, and no chart is covering it. */
+export function useLiveBoard(engaged = true) {
   const focused = useIsFocused();
   const appActive = useAppActive();
-  const enabled = focused && appActive;
+  const enabled = focused && appActive && engaged;
   const { board, flow } = useBoardPolling(enabled);
   return { board, flow, polling: enabled };
 }
 
 /** Zone chips for the ranked names. At most once a minute, and never a fresh loader. */
-export function useZonesBoard() {
+export function useZonesBoard(engaged = true) {
   const focused = useIsFocused();
   const appActive = useAppActive();
-  const polling = focused && appActive;
+  const polling = focused && appActive && engaged;
   return useQuery({
     queryKey: ["live-board", "zones-board"],
     queryFn: async () => {

@@ -9,11 +9,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
 import {
   BOARD_ROW_H,
   FUNNEL_HEIGHT,
-  boardSymbolHref,
   choppyFooter,
   oiTagTone,
   rankShifts,
@@ -39,8 +37,9 @@ import {
 } from "@/lib/theme";
 import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, Segmented, SkeletonScreen } from "@/components/ui";
 import Svg, { Path } from "react-native-svg";
-import { FlowFunnel } from "./FlowFunnel";
+import { FlowFunnel, pauseFunnelNow } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
+import { SymbolChartModal } from "./SymbolChartModal";
 
 type Side = "bullish" | "bearish" | "all";
 
@@ -118,23 +117,24 @@ function StrengthBar({ strength, color }: { strength: number | null; color: stri
 function PickCard({
   row,
   side,
+  onOpen,
   zoneText,
   setup,
 }: {
   row: BoardRow;
   side: "bullish" | "bearish";
+  onOpen: (symbol: string) => void;
   zoneText?: string | null;
   setup?: boolean;
 }) {
   const c = useColors();
-  const router = useRouter();
   const color = side === "bullish" ? c.green : c.red;
   const tone = oiTagTone(row.oi_tag);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${row.symbol}`}
-      onPress={() => router.push(boardSymbolHref(row.symbol) as never)}
+      onPress={() => onOpen(row.symbol)}
       style={({ pressed }) => [
         styles.pickPress,
         pressed ? { opacity: 0.72, transform: [{ scale: 0.98 }] } : null,
@@ -169,11 +169,13 @@ function PickStrip({
   title,
   rows,
   side,
+  onOpen,
   zoneFor,
 }: {
   title: string;
   rows: BoardRow[];
   side: "bullish" | "bearish";
+  onOpen: (symbol: string) => void;
   zoneFor: (symbol: string) => { text: string | null; setup: boolean };
 }) {
   const c = useColors();
@@ -186,7 +188,16 @@ function PickStrip({
         <View style={{ flexDirection: "row", gap: 10, paddingRight: 4 }}>
           {rows.slice(0, 3).map((row) => {
             const zone = zoneFor(row.symbol);
-            return <PickCard key={row.symbol} row={row} side={side} zoneText={zone.text} setup={zone.setup} />;
+            return (
+              <PickCard
+                key={row.symbol}
+                row={row}
+                side={side}
+                onOpen={onOpen}
+                zoneText={zone.text}
+                setup={zone.setup}
+              />
+            );
           })}
         </View>
       </FadingScrollRow>
@@ -199,6 +210,7 @@ function BoardRowCard({
   shift,
   spark,
   side,
+  onOpen,
   zoneText,
   setup,
 }: {
@@ -206,12 +218,12 @@ function BoardRowCard({
   shift: number;
   spark: (number | null)[] | undefined;
   side: "bullish" | "bearish";
+  onOpen: (symbol: string) => void;
   zoneText?: string | null;
   setup?: boolean;
 }) {
   const c = useColors();
   const reduced = useReducedMotion();
-  const router = useRouter();
   const color = side === "bullish" ? c.green : c.red;
   const upMove = (row.change_pct ?? 0) >= 0;
   const ty = useRef(new Animated.Value(0)).current;
@@ -261,7 +273,7 @@ function BoardRowCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${row.symbol}`}
-        onPress={() => router.push(boardSymbolHref(row.symbol) as never)}
+        onPress={() => onOpen(row.symbol)}
         style={({ pressed }) => ({ height: BOARD_ROW_H - 8, opacity: pressed ? 0.72 : 1 })}
       >
         <Card stripe={color} style={{ flex: 1 }}>
@@ -317,8 +329,14 @@ function BoardRowCard({
 
 export function LiveBoardScreen() {
   const c = useColors();
-  const { board, flow, polling } = useLiveBoard();
-  const zonesQuery = useZonesBoard();
+  const [chartSymbol, setChartSymbol] = useState<string | null>(null);
+  const boardEngaged = chartSymbol == null;
+  const { board, flow, polling } = useLiveBoard(boardEngaged);
+  const zonesQuery = useZonesBoard(boardEngaged);
+  const openChart = (symbol: string) => {
+    pauseFunnelNow();
+    setChartSymbol(symbol);
+  };
   const [side, setSide] = useState<Side>("bullish");
   const [sector, setSector] = useState("All");
 
@@ -442,12 +460,12 @@ export function LiveBoardScreen() {
             shortlist={shortlist}
             bullish={data.bullish.map((row) => row.symbol)}
             bearish={data.bearish.map((row) => row.symbol)}
-            active={polling && !scrolling && funnelOnScreen}
+            active={polling && !scrolling && funnelOnScreen && chartSymbol == null}
           />
         </View>
 
-        <PickStrip title="Bullish picks" rows={data.picks.bullish} side="bullish" zoneFor={zoneFor} />
-        <PickStrip title="Bearish picks" rows={data.picks.bearish} side="bearish" zoneFor={zoneFor} />
+        <PickStrip title="Bullish picks" rows={data.picks.bullish} side="bullish" onOpen={openChart} zoneFor={zoneFor} />
+        <PickStrip title="Bearish picks" rows={data.picks.bearish} side="bearish" onOpen={openChart} zoneFor={zoneFor} />
 
         <View style={{ marginTop: Spacing.lg }}>
           <FadingScrollRow background={c.bg}>
@@ -494,6 +512,7 @@ export function LiveBoardScreen() {
                 shift={shifts.get(row.symbol) ?? 0}
                 spark={paths.get(row.symbol)}
                 side={side === "all" ? ((row.strength ?? 0) >= 0 ? "bullish" : "bearish") : side}
+                onOpen={openChart}
                 zoneText={zoneFor(row.symbol).text}
                 setup={zoneFor(row.symbol).setup}
               />
@@ -513,6 +532,7 @@ export function LiveBoardScreen() {
   }
 
   return (
+    <>
     <ScrollView
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
       keyboardShouldPersistTaps="handled"
@@ -534,6 +554,8 @@ export function LiveBoardScreen() {
       ) : null}
       {body}
     </ScrollView>
+    <SymbolChartModal symbol={chartSymbol} visible={chartSymbol != null} onClose={() => setChartSymbol(null)} />
+    </>
   );
 }
 
