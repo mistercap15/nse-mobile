@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo } from "react";
 import { PixelRatio, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
 import Reanimated, {
@@ -13,17 +13,21 @@ import Reanimated, {
 import {
   FUNNEL_HEIGHT,
   buildFunnel,
+  fanRankKey,
+  planPulses,
   type FlowPath,
+  type FunnelGeometry,
   type FunnelLine,
   type FunnelPulse,
 } from "@/lib/boardGeometry";
-import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
+import { useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/theme";
 
-// Ordered fan on the left, named curves on the right. A short dash rides each
-// green and red thread. One shared clock drives every offset on the UI thread.
+// The static fan is a plain SVG, rasterized once. Only the top-name streaks
+// sit in a second SVG, and they all read one shared clock. While the list is
+// scrolling that clock is stopped, so a frame of scrolling does not touch SVG.
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
-const PULSE_PATH_CAP = 70;
+const CLOCK_MS = 4000;
 
 function pulseTint(tone: "up" | "down", isDark: boolean): string {
   if (tone === "up") return isDark ? "#86EFAC" : "#22C55E";
@@ -44,7 +48,7 @@ function PulseStroke({
   color: string;
   width: number;
   opacity: number;
-  /** Extra offset so a longer dash sits behind the head. */
+  /** Longer dash shifted back so it reads as a tail, not a second head. */
   trail: number;
   clock: SharedValue<number>;
 }) {
@@ -52,7 +56,6 @@ function PulseStroke({
   const gap = Math.ceil(length);
   const animatedProps = useAnimatedProps(() => {
     const t = (clock.value * speed + phase) % 1;
-    // Negative offset walks the dash from the left edge toward the cards.
     const offset = -t * (length + head) + trail;
     return { strokeDashoffset: offset };
   });
@@ -71,53 +74,107 @@ function PulseStroke({
   );
 }
 
-function FanStroke({ line, color, opacity }: { line: FunnelLine; color: string; opacity: number }) {
-  const reduced = useReducedMotion();
-  const start = line.points[0];
-  const end = line.points[line.points.length - 1];
-  const x0 = start?.x ?? 0;
-  const x1 = end?.x ?? 0;
-  const y1 = end?.y ?? 0;
-  const y = useSharedValue(start?.y ?? 0);
-  const prev = useRef(start?.y ?? 0);
-
-  useEffect(() => {
-    const next = start?.y ?? 0;
-    if (prev.current === next) {
-      y.value = next;
-      return;
-    }
-    prev.current = next;
-    y.value = reduced ? next : withTiming(next, { duration: 480 });
-  }, [reduced, start?.y, y]);
-
-  const animatedProps = useAnimatedProps(() => {
-    const y0 = y.value;
-    const c1x = x0 + (x1 - x0) * 0.58;
-    const c2x = x0 + (x1 - x0) * 0.32;
-    return {
-      d: `M${x0} ${y0} C${c1x} ${y0}, ${c2x} ${y1}, ${x1} ${y1}`,
-    };
-  });
-
-  return (
-    <AnimatedPath
-      animatedProps={animatedProps}
-      stroke={color}
-      strokeWidth={1.25}
-      strokeOpacity={opacity}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      fill="none"
-    />
-  );
-}
-
-function linePaint(line: FunnelLine, isDark: boolean, green: string, red: string, dim: string) {
-  const color = line.tone === "up" ? green : line.tone === "down" ? red : dim;
+function linePaint(line: FunnelLine, isDark: boolean, c: AppColors) {
+  const color = line.tone === "up" ? c.green : line.tone === "down" ? c.red : c.dim;
   const opacity = line.tone === "flat" ? (isDark ? 0.4 : 0.48) : line.top ? 0.95 : isDark ? 0.66 : 0.74;
   return { color, opacity };
 }
+
+const StaticFan = React.memo(function StaticFan({
+  model,
+  isDark,
+  c,
+}: {
+  model: FunnelGeometry;
+  isDark: boolean;
+  c: AppColors;
+}) {
+  const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+  return (
+    <Svg width={model.width} height={model.height} viewBox={`0 0 ${model.width} ${model.height}`}>
+      {model.lines.map((line) => {
+        const paint = linePaint(line, isDark, c);
+        return (
+          <Path
+            key={line.key}
+            d={line.d}
+            stroke={paint.color}
+            strokeWidth={1.25}
+            strokeOpacity={paint.opacity}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        );
+      })}
+      <Path
+        d={`M${model.pill.x + model.pill.w} ${model.pill.y} L${model.pill.x + model.pill.w} ${model.pill.y - 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y - 16}`}
+        stroke={c.soft}
+        strokeWidth={1.25}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path
+        d={`M${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h} L${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h + 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y + model.pill.h + 16}`}
+        stroke={c.soft}
+        strokeWidth={1.25}
+        strokeLinecap="round"
+        fill="none"
+      />
+      {model.curves.map((curve) => (
+        <Path
+          key={curve.key}
+          d={curve.d}
+          stroke={curve.side === "bullish" ? c.green : c.red}
+          strokeWidth={1.35}
+          strokeOpacity={0.85}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      ))}
+      <Rect x={model.pill.x} y={model.pill.y} width={model.pill.w} height={model.pill.h} rx={8} fill={c.card} stroke={grid} />
+      <SvgText
+        x={model.pill.x + model.pill.w / 2}
+        y={model.pill.y + 15}
+        fontSize={10}
+        fontWeight="700"
+        fill={c.text}
+        textAnchor="middle"
+      >
+        {model.label}
+      </SvgText>
+      {model.cards.map((card) => {
+        const color = card.side === "bullish" ? c.green : c.red;
+        return (
+          <React.Fragment key={card.key}>
+            <Rect
+              x={card.x}
+              y={card.y}
+              width={card.w}
+              height={card.h}
+              rx={5}
+              fill={c.surface}
+              stroke={color}
+              strokeOpacity={card.more ? 0.35 : 0.7}
+              strokeWidth={1}
+            />
+            <SvgText
+              x={card.x + card.w / 2}
+              y={card.y + card.h / 2 + 3}
+              fontSize={8.5}
+              fontWeight="700"
+              fill={card.more ? c.dim : c.text}
+              textAnchor="middle"
+            >
+              {card.symbol}
+            </SvgText>
+          </React.Fragment>
+        );
+      })}
+    </Svg>
+  );
+});
 
 export function FlowFunnel({
   series,
@@ -132,6 +189,7 @@ export function FlowFunnel({
   shortlist: number;
   bullish: string[];
   bearish: string[];
+  /** False while scrolling, off screen, blurred, or in the background. */
   active: boolean;
 }) {
   const c = useColors();
@@ -139,8 +197,7 @@ export function FlowFunnel({
   const reduced = useReducedMotion();
   const [width, setWidth] = React.useState(0);
   const pixelRatio = PixelRatio.get();
-  const bullishKey = bullish.join("|");
-  const bearishKey = bearish.join("|");
+  const rankKey = useMemo(() => fanRankKey(series), [series]);
   const model = useMemo(
     () =>
       buildFunnel({
@@ -152,38 +209,24 @@ export function FlowFunnel({
         bearish,
         pixelRatio,
       }),
-    // Joined keys ignore a fresh array when the ranking itself has not moved.
+    // rankKey stands in for `series`: a poll that does not move a line must
+    // not rebuild the picture. bullish/bearish are already inside that key
+    // via top20, but the named cards still follow the board order.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [width, series, universe, shortlist, bullishKey, bearishKey, pixelRatio],
+    [width, rankKey, universe, shortlist, bullish.join("|"), bearish.join("|"), pixelRatio],
   );
+  const streaks = useMemo(() => (reduced ? [] : planPulses(model.lines)), [model.lines, reduced]);
 
   const clock = useSharedValue(0);
-
   useEffect(() => {
-    if (!active || reduced || width <= 0) {
+    if (!active || reduced || width <= 0 || streaks.length === 0) {
       cancelAnimation(clock);
       return;
     }
     clock.value = 0;
-    clock.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.linear }), -1, false);
+    clock.value = withRepeat(withTiming(1, { duration: CLOCK_MS, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(clock);
-  }, [active, clock, reduced, width]);
-
-  const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
-  const pulses = useMemo(() => {
-    if (reduced) return [] as { line: FunnelLine; tail: boolean }[];
-    const colored = model.lines.filter((line) => line.pulse && line.tone !== "flat");
-    const ordered = [...colored.filter((line) => line.top), ...colored.filter((line) => !line.top)];
-    const slots: { line: FunnelLine; tail: boolean }[] = [];
-    let used = 0;
-    for (const line of ordered) {
-      if (used >= PULSE_PATH_CAP) break;
-      const tail = line.top && used + 2 <= PULSE_PATH_CAP;
-      slots.push({ line, tail });
-      used += tail ? 2 : 1;
-    }
-    return slots;
-  }, [model.lines, reduced]);
+  }, [active, clock, reduced, streaks.length, width]);
 
   return (
     <View
@@ -203,116 +246,36 @@ export function FlowFunnel({
     >
       {width > 0 ? (
         <>
-          <Svg width={model.width} height={model.height} viewBox={`0 0 ${model.width} ${model.height}`}>
-            {model.lines.map((line) => {
-              const paint = linePaint(line, isDark, c.green, c.red, c.dim);
-              return <FanStroke key={line.key} line={line} color={paint.color} opacity={paint.opacity} />;
-            })}
-            <Path
-              d={`M${model.pill.x + model.pill.w} ${model.pill.y} L${model.pill.x + model.pill.w} ${model.pill.y - 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y - 16}`}
-              stroke={c.soft}
-              strokeWidth={1.25}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Path
-              d={`M${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h} L${model.pill.x + model.pill.w} ${model.pill.y + model.pill.h + 16} L${model.pill.x + model.pill.w - 8} ${model.pill.y + model.pill.h + 16}`}
-              stroke={c.soft}
-              strokeWidth={1.25}
-              strokeLinecap="round"
-              fill="none"
-            />
-            {pulses.map(({ line, tail }) => {
-              const tone = line.tone === "down" ? "down" : "up";
-              const color = pulseTint(tone, isDark);
-              const pulse = line.pulse;
-              if (!pulse) return null;
-              const head = line.top ? 18 : 14;
-              return (
-                <React.Fragment key={`pulse-${line.symbol}`}>
-                  {tail ? (
-                    <PulseStroke
-                      pulse={pulse}
-                      head={36}
-                      color={color}
-                      width={1.75}
-                      opacity={0.4}
-                      trail={18}
-                      clock={clock}
-                    />
-                  ) : null}
-                  <PulseStroke
-                    pulse={pulse}
-                    head={head}
-                    color={color}
-                    width={line.top ? 1.55 : 1.25}
-                    opacity={line.top ? 0.95 : 0.7}
-                    trail={0}
-                    clock={clock}
-                  />
-                </React.Fragment>
-              );
-            })}
-            {model.curves.map((curve) => (
-              <Path
-                key={curve.key}
-                d={curve.d}
-                stroke={curve.side === "bullish" ? c.green : c.red}
-                strokeWidth={1.35}
-                strokeOpacity={0.85}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
-              />
-            ))}
-            <Rect
-              x={model.pill.x}
-              y={model.pill.y}
-              width={model.pill.w}
-              height={model.pill.h}
-              rx={8}
-              fill={c.card}
-              stroke={grid}
-            />
-            <SvgText
-              x={model.pill.x + model.pill.w / 2}
-              y={model.pill.y + 15}
-              fontSize={10}
-              fontWeight="700"
-              fill={c.text}
-              textAnchor="middle"
+          <View
+            pointerEvents="none"
+            renderToHardwareTextureAndroid
+            shouldRasterizeIOS
+            style={StyleSheet.absoluteFill}
+          >
+            <StaticFan model={model} isDark={isDark} c={c} />
+          </View>
+          {streaks.length > 0 ? (
+            <Svg
+              width={model.width}
+              height={model.height}
+              viewBox={`0 0 ${model.width} ${model.height}`}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
             >
-              {model.label}
-            </SvgText>
-            {model.cards.map((card) => {
-              const color = card.side === "bullish" ? c.green : c.red;
-              return (
-                <React.Fragment key={card.key}>
-                  <Rect
-                    x={card.x}
-                    y={card.y}
-                    width={card.w}
-                    height={card.h}
-                    rx={5}
-                    fill={c.surface}
-                    stroke={color}
-                    strokeOpacity={card.more ? 0.35 : 0.7}
-                    strokeWidth={1}
-                  />
-                  <SvgText
-                    x={card.x + card.w / 2}
-                    y={card.y + card.h / 2 + 3}
-                    fontSize={8.5}
-                    fontWeight="700"
-                    fill={card.more ? c.dim : c.text}
-                    textAnchor="middle"
-                  >
-                    {card.symbol}
-                  </SvgText>
-                </React.Fragment>
-              );
-            })}
-          </Svg>
+              {streaks.map((line) => {
+                const pulse = line.pulse;
+                if (!pulse) return null;
+                const tone = line.tone === "down" ? "down" : "up";
+                const color = pulseTint(tone, isDark);
+                return (
+                  <React.Fragment key={line.symbol}>
+                    <PulseStroke pulse={pulse} head={36} color={color} width={1.75} opacity={0.38} trail={18} clock={clock} />
+                    <PulseStroke pulse={pulse} head={18} color={color} width={1.5} opacity={0.95} trail={0} clock={clock} />
+                  </React.Fragment>
+                );
+              })}
+            </Svg>
+          ) : null}
         </>
       ) : null}
     </View>
