@@ -108,6 +108,7 @@ export interface CandleLayout {
   plotTop: number;
   plotBot: number;
   bodyWidth: number;
+  yAt: (price: number) => number;
   candles: CandleMark[];
   vwapY: number | null;
   highY: number | null;
@@ -551,33 +552,64 @@ function priceText(n: number): string {
   return n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/**
+ * Price window for one session. A wick that jumps more than three median
+ * candle-ranges past the next extreme is clipped, so one opening spike does
+ * not flatten the rest of the day. Extra prices (a zone, VWAP) join the
+ * window only when they sit inside that same fence.
+ */
+export function candleScale(
+  candles: { h: number; l: number }[],
+  extra: number[] = [],
+): { lo: number; hi: number } {
+  const ranges = candles
+    .map((cd) => cd.h - cd.l)
+    .filter((n) => Number.isFinite(n) && n >= 0)
+    .sort((a, b) => a - b);
+  const median = ranges[Math.floor(ranges.length / 2)] || 1;
+  const fence = Math.max(median * 3, Math.abs(candles[0]?.h ?? 1) * 0.002);
+  const highs = candles.map((cd) => cd.h).filter((n) => Number.isFinite(n)).sort((a, b) => b - a);
+  const lows = candles.map((cd) => cd.l).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!highs.length || !lows.length) return { lo: 0, hi: 1 };
+  let hi = highs[0];
+  let lo = lows[0];
+  if (highs.length > 1 && highs[0] - highs[1] > fence) hi = highs[1];
+  if (lows.length > 1 && lows[1] - lows[0] > fence) lo = lows[1];
+  for (const price of extra) {
+    if (!Number.isFinite(price)) continue;
+    if (price > hi && price - hi <= fence) hi = price;
+    if (price < lo && lo - price <= fence) lo = price;
+  }
+  if (!(hi > lo)) {
+    hi = Math.max(hi, lo) + fence;
+    lo = Math.min(hi, lo);
+  }
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.004 || 1;
+  return { lo: lo - pad, hi: hi + pad };
+}
+
 export function layoutIntradayCandles(
   candles: OhlcBar[],
   width: number,
   height: number,
-  levels: { vwap?: number | null; high?: number | null; low?: number | null },
+  levels: { vwap?: number | null; high?: number | null; low?: number | null; extraPrices?: number[] },
 ): CandleLayout | null {
   if (width < 40 || !candles.length) return null;
-  const plotLeft = 6;
-  const plotRight = Math.max(plotLeft + 20, width - 54);
-  const plotTop = 12;
+  const plotLeft = 8;
+  const plotRight = Math.max(plotLeft + 20, width - 96);
+  const plotTop = 14;
   const plotBot = height - 22;
-  const prices: number[] = [];
-  for (const cd of candles) prices.push(cd.h, cd.l);
-  if (levels.vwap != null && Number.isFinite(levels.vwap)) prices.push(levels.vwap);
-  if (levels.high != null && Number.isFinite(levels.high)) prices.push(levels.high);
-  if (levels.low != null && Number.isFinite(levels.low)) prices.push(levels.low);
-  const finite = prices.filter((n) => Number.isFinite(n));
-  if (!finite.length) return null;
-  const min = Math.min(...finite);
-  const max = Math.max(...finite);
-  const pad = (max - min) * 0.08 || Math.abs(max) * 0.01 || 1;
-  const lo = min - pad;
-  const hi = max + pad;
+  const extra: number[] = [];
+  if (levels.vwap != null && Number.isFinite(levels.vwap)) extra.push(levels.vwap);
+  if (levels.high != null && Number.isFinite(levels.high)) extra.push(levels.high);
+  if (levels.low != null && Number.isFinite(levels.low)) extra.push(levels.low);
+  for (const price of levels.extraPrices ?? []) extra.push(price);
+  const { lo, hi } = candleScale(candles, extra);
   const yOf = (price: number) => {
     const t = (price - lo) / (hi - lo);
     return plotBot - t * (plotBot - plotTop);
   };
+  const clampY = (y: number) => Math.min(plotBot, Math.max(plotTop, y));
   const slot = (plotRight - plotLeft) / candles.length;
   const bodyWidth = clamp(slot * 0.62, 1.5, 8);
   const drawn: CandleMark[] = candles.map((cd, i) => {
@@ -585,14 +617,16 @@ export function layoutIntradayCandles(
     return {
       x: plotLeft + slot * (i + 0.5),
       up,
-      wickTop: yOf(cd.h),
-      wickBot: yOf(cd.l),
-      bodyTop: yOf(Math.max(cd.o, cd.c)),
-      bodyBot: yOf(Math.min(cd.o, cd.c)),
+      wickTop: clampY(yOf(cd.h)),
+      wickBot: clampY(yOf(cd.l)),
+      bodyTop: clampY(yOf(Math.max(cd.o, cd.c))),
+      bodyBot: clampY(yOf(Math.min(cd.o, cd.c))),
     };
   });
-  const axisPrices = [hi - pad * 0.2, (lo + hi) / 2, lo + pad * 0.2];
-  const axis = axisPrices.map((price) => ({ y: yOf(price), text: priceText(price) }));
+  const axis = [0, 1, 2, 3, 4].map((step) => {
+    const price = hi - ((hi - lo) * step) / 4;
+    return { y: yOf(price), text: priceText(price) };
+  });
   const dates: CandleLayout["dates"] = [];
   if (candles[0]?.t) dates.push({ x: plotLeft, label: candles[0].t as string, anchor: "start" });
   const mid = candles[Math.floor(candles.length / 2)];
@@ -607,6 +641,7 @@ export function layoutIntradayCandles(
     plotTop,
     plotBot,
     bodyWidth,
+    yAt: yOf,
     candles: drawn,
     vwapY: levels.vwap != null && Number.isFinite(levels.vwap) ? yOf(levels.vwap) : null,
     highY: levels.high != null && Number.isFinite(levels.high) ? yOf(levels.high) : null,

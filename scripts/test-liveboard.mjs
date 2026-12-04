@@ -138,6 +138,43 @@ ok("a price tick does not rebuild the fan", geo.fanRankKey(flow.series) === geo.
 const beforeAnimated = funnel.lines.length + funnel.lines.filter((line) => line.pulse).length;
 ok("idle overlay is smaller than animating every line", streaks.length * 2 < beforeAnimated);
 console.log(`  perf animated svg nodes: before ~${beforeAnimated}/frame in one picture  after idle ${streaks.length * 2}  after scroll 0`);
+const zonesMod = await load("lib/zones.ts");
+const polycab = JSON.parse(readFileSync(join(root, "fixtures/liveboard/polycab-1505.json"), "utf8"));
+const boardZones = JSON.parse(readFileSync(join(root, "fixtures/liveboard/zones-board-1505.json"), "utf8"));
+ok("POLYCAB at 15:05 is a bearish order-block setup", polycab.entry_flag === true && polycab.entry.zone_kind === "order_block" && polycab.entry.side === "bearish");
+const allZones = [...polycab.order_blocks, ...polycab.fvgs];
+const nearest = zonesMod.selectZones(allZones, polycab.ltp, false);
+ok("nearest zones stay within two above and two below, plus the one price is in", nearest.length <= 5 && nearest.some((z) => z.id === "ob2"));
+ok("invalidated and filled zones stay hidden", zonesMod.selectZones([
+  { id: "gone", kind: "order_block", side: "bearish", t: "10:00", top: 10, bottom: 9, status: "invalidated" },
+  { id: "filled", kind: "fvg", side: "bullish", t: "10:05", top: 8, bottom: 7, status: "filled" },
+  { id: "live", kind: "order_block", side: "bullish", t: "10:10", top: 12, bottom: 11, status: "active" },
+], 11.5, true).map((z) => z.id).join() === "live");
+ok("chip says In OB when price is inside", zonesMod.zoneChipText({ kind: "order_block", distance_pct: 0 }) === "In OB");
+ok("chip says Near FVG with the gap", zonesMod.zoneChipText({ kind: "fvg", distance_pct: 0.3 }) === "Near FVG 0.3%");
+ok("liquidity labels stay short", zonesMod.liquidityLabel("equal_highs") === "EQH" && zonesMod.liquidityLabel("swing_low") === "SwL" && zonesMod.liquidityLabel("swing_high") === "SwH" && zonesMod.liquidityLabel("orh") === "ORH");
+ok("a swept level wears a check", zonesMod.liquidityTag("swing_high", true) === "SwH ✓" && zonesMod.liquidityTag("equal_lows", false) === "EQL");
+ok("order blocks name the side and gaps stay FVG", zonesMod.zoneEdgeLabel({ kind: "order_block", side: "bearish" }) === "Bear OB" && zonesMod.zoneEdgeLabel({ kind: "fvg", side: "bullish" }) === "FVG");
+const piled = zonesMod.spreadLabels([{ id: "a", y: 100 }, { id: "b", y: 102 }, { id: "c", y: 104 }], 12, 0, 200);
+ok("stacked labels keep a gap", piled[1].y - piled[0].y >= 12 && piled[2].y - piled[1].y >= 12);
+const liqPick = zonesMod.selectLiquidity([
+  { id: "far", kind: "swing_high", price: 120, t: "09:20", swept: true },
+  { id: "mid", kind: "swing_high", price: 105, t: "10:00", swept: true },
+  { id: "near", kind: "equal_highs", price: 102, t: "11:00", swept: false },
+  { id: "under", kind: "swing_low", price: 98, t: "12:00", swept: true },
+  { id: "deeper", kind: "swing_low", price: 90, t: "13:00", swept: true },
+  { id: "deepest", kind: "pdl", price: 70, t: "09:15", swept: true },
+], 100, false).map((level) => level.id).sort().join(",");
+ok("swept levels past the nearest two stay hidden", liqPick === "deeper,mid,near,under");
+const polyLaid = geo.layoutIntradayCandles(polycab.candles_5m, 360, zonesMod.zoneChartHeight(844), {});
+const polySpan = polyLaid.plotBot - polyLaid.plotTop;
+const polyPos = (polyLaid.plotBot - polyLaid.yAt(polycab.ltp)) / polySpan;
+ok("the chart is about 58% of the screen", zonesMod.zoneChartHeight(844) / 844 > 0.55 && zonesMod.zoneChartHeight(844) / 844 < 0.6);
+ok("the opening wick is clipped and the session fills the chart", polyLaid.candles[0].wickTop === polyLaid.plotTop && polyPos > 0.12 && polyPos < 0.55);
+ok("the price axis has five labels", polyLaid.axis.length === 5);
+ok("setup words name the sweep and the break", zonesMod.entryBlurb(polycab.entry).includes("13:40") && zonesMod.entryBlurb(polycab.entry).includes("14:45") && zonesMod.entryTitle(polycab.entry) === "Pullback into OB");
+ok("board summary flags POLYCAB", boardZones.symbols.find((s) => s.symbol === "POLYCAB").entry_flag === true);
+
 ok("green and red lines carry a pulse, grey lines do not", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");
   const down = funnel.lines.find((line) => line.tone === "down");
