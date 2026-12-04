@@ -17,17 +17,26 @@ import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
+function beadColors(tone: "up" | "down", isDark: boolean): { fill: string; rim: string } {
+  if (tone === "up") {
+    return isDark ? { fill: "#15803D", rim: "#4ADE80" } : { fill: "#14532D", rim: "#15803D" };
+  }
+  return isDark ? { fill: "#B91C1C", rim: "#FCA5A5" } : { fill: "#991B1B", rim: "#B91C1C" };
+}
+
 function TravelDot({
   points,
   clock,
   phase,
-  color,
+  fill,
+  rim,
   opacity,
 }: {
   points: Pt[];
   clock: Animated.Value;
   phase: number;
-  color: string;
+  fill: string;
+  rim: string;
   opacity: Animated.Value;
 }) {
   const style = useMemo(() => {
@@ -58,7 +67,7 @@ function TravelDot({
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.dot, { backgroundColor: color, marginLeft: -2.5, marginTop: -2.5 }, style]}
+      style={[styles.dot, { backgroundColor: fill, borderColor: rim, marginLeft: -3, marginTop: -3 }, style]}
     />
   );
 }
@@ -181,8 +190,9 @@ export function FlowFunnel({
   }, [active, clock, reduced, width]);
 
   const grid = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
-  const particles = reduced ? [] : model.lines.filter((line) => line.top && line.flow && line.flow.length > 2);
-  const dotColor = isDark ? "#F8FAFC" : c.text;
+  const particles = reduced
+    ? []
+    : model.lines.filter((line) => line.top && line.tone !== "flat" && line.flow && line.flow.length > 2);
 
   return (
     <View
@@ -281,16 +291,20 @@ export function FlowFunnel({
               );
             })}
           </Svg>
-          {particles.map((line, i) => (
-            <TravelDot
-              key={line.symbol}
-              points={line.flow as Pt[]}
-              clock={clock}
-              phase={i / particles.length}
-              color={dotColor}
-              opacity={shown}
-            />
-          ))}
+          {particles.map((line, i) => {
+            const bead = beadColors(line.tone === "down" ? "down" : "up", isDark);
+            return (
+              <TravelDot
+                key={line.symbol}
+                points={line.flow as Pt[]}
+                clock={clock}
+                phase={i / particles.length}
+                fill={bead.fill}
+                rim={bead.rim}
+                opacity={shown}
+              />
+            );
+          })}
         </>
       ) : null}
     </View>
@@ -305,8 +319,9 @@ const styles = StyleSheet.create({
   },
   dot: {
     position: "absolute",
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    borderWidth: 1,
   },
 });

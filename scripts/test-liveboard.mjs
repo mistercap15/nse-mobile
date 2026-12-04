@@ -129,6 +129,8 @@ const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx
 const hrefUses = screen.split("boardSymbolHref(").length - 1;
 ok("pick cards and rows both navigate with boardSymbolHref", hrefUses >= 2);
 ok("returning does not refetch the board just because it focused", client.includes("refetchOnMount: false") && client.includes("placeholderData"));
+const funnelSrc = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
+ok("flow beads are deep green and red", funnelSrc.includes("#15803D") && funnelSrc.includes("#B91C1C") && !funnelSrc.includes("#F8FAFC"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

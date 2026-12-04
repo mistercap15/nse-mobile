@@ -86,14 +86,18 @@ function funnelSvg(theme, width, travel = 0.42) {
     const color = curve.side === "bullish" ? theme.green : theme.red;
     return `<path d="${curve.d}" stroke="${color}" stroke-opacity="0.85" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
   }).join("");
-  const movers = model.lines.filter((line) => line.top && line.flow && line.flow.length > 2);
+  const movers = model.lines.filter((line) => line.top && line.tone !== "flat" && line.flow && line.flow.length > 2);
   const dots = movers.map((line, i) => {
     const pts = line.flow;
     const t = (travel + i / movers.length) % 1;
     const idx = Math.round(t * (pts.length - 1));
     const pt = pts[idx];
-    const fill = dark ? "#F8FAFC" : theme.text;
-    return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.6" fill="${fill}"/>`;
+    const bead = line.tone === "down"
+      ? (dark ? { fill: "#B91C1C", rim: "#FCA5A5" } : { fill: "#991B1B", rim: "#B91C1C" })
+      : (dark ? { fill: "#15803D", rim: "#4ADE80" } : { fill: "#14532D", rim: "#15803D" });
+    const cx = pt.x.toFixed(1);
+    const cy = pt.y.toFixed(1);
+    return `<circle cx="${cx}" cy="${cy}" r="3.1" fill="${bead.rim}"/><circle cx="${cx}" cy="${cy}" r="2.1" fill="${bead.fill}"/>`;
   }).join("");
   const x = model.pill.x + model.pill.w;
   const bracket =
@@ -300,8 +304,8 @@ mkdirSync(shotDir, { recursive: true });
 const pages = {
   "research-dark": researchPage("dark"),
   "research-light": researchPage("light"),
-  "live-board-dark": boardPage("dark", "hero", 0.38),
-  "live-board-light": boardPage("light", "hero", 0.38),
+  "beads-mid-dark": boardPage("dark", "hero", 0.5),
+  "beads-mid-light": boardPage("light", "hero", 0.5),
   "flow-frame-1": boardPage("dark", "hero", 0.08),
   "flow-frame-2": boardPage("dark", "hero", 0.33),
   "flow-frame-3": boardPage("dark", "hero", 0.58),
