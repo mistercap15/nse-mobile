@@ -126,11 +126,29 @@ ok("research opens the live board", research.includes("Live Board") && research.
 ok("picks and rows open the same detail route", geo.boardSymbolHref("BANKBARODA") === "/board/BANKBARODA" && geo.boardSymbolHref("m&m") === "/board/M%26M");
 ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, true) === false && geo.shouldShowBoardLoader(true, false) === false && geo.shouldShowBoardLoader(false, true) === true);
 const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
-const hrefUses = screen.split("boardSymbolHref(").length - 1;
-ok("pick cards and rows both navigate with boardSymbolHref", hrefUses >= 2);
+const chartModal = readFileSync(join(root, "components/liveboard/SymbolChartModal.tsx"), "utf8");
+const patternModal = readFileSync(join(root, "components/setups/PatternChart.tsx"), "utf8");
+const openChart = screen.slice(screen.indexOf("const openChart"), screen.indexOf("const [side"));
+ok(
+  "pick cards and rows open a full-screen slide, the same way a pattern chart does",
+  openChart.indexOf("pauseFunnelNow()") >= 0 &&
+    openChart.indexOf("pauseFunnelNow()") < openChart.indexOf("setChartSymbol") &&
+    screen.split("onOpen={openChart}").length - 1 >= 2 &&
+    chartModal.includes('animationType="slide"') &&
+    chartModal.includes('presentationStyle="fullScreen"') &&
+    patternModal.includes('animationType="slide"') &&
+    patternModal.includes('presentationStyle="fullScreen"') &&
+    chartModal.includes("InteractionManager.runAfterInteractions") &&
+    chartModal.includes("ready ? (") &&
+    chartModal.includes("<SymbolDetail") &&
+    chartModal.includes("<ActivityIndicator"),
+);
+const passMs = geo.planPulses(funnel.lines).map((line) => geo.FUNNEL_CLOCK_MS / line.pulse.speed);
+ok("a funnel streak takes 10 to 14 seconds", passMs.length > 0 && passMs.every((ms) => ms >= 10_000 && ms <= 14_000), passMs.length ? `${Math.round(Math.min(...passMs))}-${Math.round(Math.max(...passMs))}ms` : "none");
 ok("returning does not refetch the board just because it focused", client.includes("refetchOnMount: false") && client.includes("placeholderData"));
 const funnelSrc = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
 ok("current is a dash along the line, not a bead", funnelSrc.includes("strokeDasharray") && !funnelSrc.includes("beadColors") && !funnelSrc.includes("#F8FAFC"));
+ok("the funnel clock eases", funnelSrc.includes("Easing.inOut(Easing.cubic)") && funnelSrc.includes("FUNNEL_CLOCK_MS"));
 const streaks = geo.planPulses(funnel.lines);
 ok("only a short list of top names animates", streaks.length > 0 && streaks.length <= 30 && streaks.every((line) => line.top && line.tone !== "flat"));
 const tick = flow.series.map((s) => ({ ...s, p: s.p.map((v) => (typeof v === "number" ? v + 0.001 : v)) }));

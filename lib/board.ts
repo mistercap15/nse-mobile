@@ -260,11 +260,11 @@ function useBoardPolling(polling: boolean) {
   return { board, flow };
 }
 
-/** Polls only while this screen is focused and the app is in the foreground. */
-export function useLiveBoard() {
+/** Polls only while this screen is focused, the app is in front, and no chart is covering it. */
+export function useLiveBoard(engaged = true) {
   const focused = useIsFocused();
   const appActive = useAppActive();
-  const enabled = focused && appActive;
+  const enabled = focused && appActive && engaged;
   const { board, flow } = useBoardPolling(enabled);
   return { board, flow, polling: enabled };
 }

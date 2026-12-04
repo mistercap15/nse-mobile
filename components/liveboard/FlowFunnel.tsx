@@ -11,6 +11,7 @@ import Reanimated, {
   type SharedValue,
 } from "react-native-reanimated";
 import {
+  FUNNEL_CLOCK_MS,
   FUNNEL_HEIGHT,
   buildFunnel,
   fanRankKey,
@@ -27,7 +28,12 @@ import { useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/th
 // scrolling that clock is stopped, so a frame of scrolling does not touch SVG.
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
-const CLOCK_MS = 4000;
+
+/** The screen calls this in the tap handler, before React commits the modal. */
+let holdClock: (() => void) | null = null;
+export function pauseFunnelNow(): void {
+  holdClock?.();
+}
 
 function pulseTint(tone: "up" | "down", isDark: boolean): string {
   if (tone === "up") return isDark ? "#86EFAC" : "#22C55E";
@@ -219,12 +225,22 @@ export function FlowFunnel({
 
   const clock = useSharedValue(0);
   useEffect(() => {
+    holdClock = () => cancelAnimation(clock);
+    return () => {
+      holdClock = null;
+    };
+  }, [clock]);
+  useEffect(() => {
     if (!active || reduced || width <= 0 || streaks.length === 0) {
       cancelAnimation(clock);
       return;
     }
     clock.value = 0;
-    clock.value = withRepeat(withTiming(1, { duration: CLOCK_MS, easing: Easing.linear }), -1, false);
+    clock.value = withRepeat(
+      withTiming(1, { duration: FUNNEL_CLOCK_MS, easing: Easing.inOut(Easing.cubic) }),
+      -1,
+      false,
+    );
     return () => cancelAnimation(clock);
   }, [active, clock, reduced, streaks.length, width]);
 
