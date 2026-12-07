@@ -39,6 +39,7 @@ import Svg, { Path } from "react-native-svg";
 import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
 import { SymbolChartModal } from "./SymbolChartModal";
+import { TradeIdeasCard } from "./TradeIdeas";
 
 type Side = "bullish" | "bearish" | "all";
 
@@ -446,6 +447,8 @@ export function LiveBoardScreen() {
             bearish={data.bearish.map((row) => row.symbol)}
           />
         </View>
+
+        <TradeIdeasCard engaged={chartSymbol == null} />
 
         <PickStrip title="Bullish picks" rows={data.picks.bullish} side="bullish" onOpen={openChart} zoneFor={zoneFor} />
         <PickStrip title="Bearish picks" rows={data.picks.bearish} side="bearish" onOpen={openChart} zoneFor={zoneFor} />
