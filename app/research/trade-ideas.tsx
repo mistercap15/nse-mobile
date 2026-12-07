@@ -4,8 +4,8 @@ import { Stack } from "expo-router";
 import { TradeIdeasScreen } from "@/components/liveboard/TradeIdeasScreen";
 import { useColors } from "@/lib/theme";
 
-// Pushed from Research, beside Live Board. The stack keeps the back button
-// and the tab bar, so the list clears the bottom nav the same way Playbook does.
+// Pushed from the Live Board. One stack header, titled here, and the back
+// button returns to the board. The list itself clears the tab bar.
 export default function TradeIdeasRoute() {
   const c = useColors();
   return (

@@ -39,6 +39,33 @@ export function activeSignalCount(signals: { status: string }[] | undefined): nu
   return (signals ?? []).filter((signal) => !isSignalFinished(signal.status)).length;
 }
 
+/** Best open idea: triggered before pending, grade A before B, then the latest. */
+export function leadActiveIdea<T extends { status: string; grade?: string; time: string }>(signals: T[] | undefined): T | null {
+  const open = (signals ?? []).filter((signal) => !isSignalFinished(signal.status));
+  if (!open.length) return null;
+  return [...open].sort((a, b) => {
+    const statusRank = (status: string) => (status === "triggered" ? 0 : 1);
+    const gradeRank = (grade?: string) => (grade === "A" ? 0 : 1);
+    const byStatus = statusRank(a.status) - statusRank(b.status);
+    if (byStatus !== 0) return byStatus;
+    const byGrade = gradeRank(a.grade) - gradeRank(b.grade);
+    if (byGrade !== 0) return byGrade;
+    return a.time < b.time ? 1 : a.time > b.time ? -1 : 0;
+  })[0];
+}
+
+export const NO_ACTIVE_IDEAS = "No active ideas yet. They show up after the open, on a pullback.";
+
+export function tradeIdeasCardLine(signals: TradeSignal[] | undefined): string {
+  const count = activeSignalCount(signals);
+  if (count === 0) return NO_ACTIVE_IDEAS;
+  const lead = leadActiveIdea(signals);
+  const word = count === 1 ? "active idea" : "active ideas";
+  if (!lead) return `${count} ${word}`;
+  const grade = lead.grade ? ` ${lead.grade}` : "";
+  return `${count} ${word} · ${lead.symbol} ${signalSideLabel(lead.side)}${grade}`;
+}
+
 export type SignalFilter = "all" | "active" | "finished";
 
 /** Same order as the full book, narrowed to the ideas still open or already done. */

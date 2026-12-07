@@ -1,6 +1,9 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Badge, Card } from "@/components/ui";
+import { cachedSignals, useTradeIdeas } from "@/lib/board";
 import { num } from "@/lib/format";
 import {
   EMPTY_SIGNALS,
@@ -9,11 +12,12 @@ import {
   signalSideLabel,
   signalStatusLabel,
   signalsSummaryLine,
+  tradeIdeasCardLine,
   type SignalFilter,
   type SignalsPayload,
   type TradeSignal,
 } from "@/lib/signals";
-import { Spacing, Type, useColors, type AppColors } from "@/lib/theme";
+import { Radius, Spacing, Type, useColors, type AppColors } from "@/lib/theme";
 
 function statusColor(c: AppColors, status: string): string {
   if (status === "target hit" || status === "triggered") return c.green;
@@ -61,6 +65,49 @@ function Level({ label, value }: { label: string; value: string }) {
       <Text style={{ color: c.dim, fontSize: 9, fontWeight: "700", letterSpacing: 0.3 }}>{label.toUpperCase()}</Text>
       <Text style={{ color: c.text, fontSize: 13, fontWeight: "800", marginTop: 2, ...Type.numeric }}>{value}</Text>
     </View>
+  );
+}
+
+/** Entry on the Live Board. Same card as the Research rows, not a header chip. */
+export function TradeIdeasCard({ engaged = true }: { engaged?: boolean }) {
+  const c = useColors();
+  const router = useRouter();
+  const { signals } = useTradeIdeas(engaged);
+  const payload = signals.data ?? cachedSignals();
+  const summary = payload ? tradeIdeasCardLine(payload.signals) : "Today's pullback setups";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Trade ideas"
+      onPress={() => router.push("/research/trade-ideas" as never)}
+      style={{ marginTop: Spacing.md }}
+    >
+      {({ pressed }) => (
+        <Card style={{ padding: Spacing.md, opacity: pressed ? 0.7 : 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.md }}>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: Radius.md,
+                backgroundColor: c.accentBg,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="flash-outline" size={18} color={c.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.text, fontSize: 14, fontWeight: "700" }}>Trade ideas</Text>
+              <Text style={{ color: c.dim, fontSize: 11, marginTop: 3, lineHeight: 15 }} numberOfLines={2}>
+                {summary}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+          </View>
+        </Card>
+      )}
+    </Pressable>
   );
 }
 

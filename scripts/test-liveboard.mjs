@@ -126,8 +126,15 @@ ok("research opens the live board", research.includes("Live Board") && research.
 ok("research does not list trade ideas", !research.includes("/research/trade-ideas") && !research.includes("Today's pullback setups"));
 const liveBoardRoute = readFileSync(join(root, "app/research/live-board.tsx"), "utf8");
 ok(
-  "the live board header opens trade ideas",
-  liveBoardRoute.includes('"/research/trade-ideas"') && liveBoardRoute.includes(">Ideas<") && liveBoardRoute.includes("activeSignalCount"),
+  "the live board header is only the title",
+  !liveBoardRoute.includes("/research/trade-ideas") && !liveBoardRoute.includes(">Ideas<"),
+);
+const boardScreen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
+ok(
+  "a trade ideas card on the board opens the screen",
+  boardScreen.includes("<TradeIdeasCard") &&
+    readFileSync(join(root, "components/liveboard/TradeIdeas.tsx"), "utf8").includes('"/research/trade-ideas"') &&
+    readFileSync(join(root, "components/liveboard/TradeIdeas.tsx"), "utf8").includes(">Trade ideas<"),
 );
 ok("picks and rows open the same detail route", geo.boardSymbolHref("BANKBARODA") === "/board/BANKBARODA" && geo.boardSymbolHref("m&m") === "/board/M%26M");
 ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, true) === false && geo.shouldShowBoardLoader(true, false) === false && geo.shouldShowBoardLoader(false, true) === true);
@@ -263,7 +270,8 @@ const screenIdeas = readFileSync(join(root, "components/liveboard/LiveBoardScree
 const ideasScreen = readFileSync(join(root, "components/liveboard/TradeIdeasScreen.tsx"), "utf8");
 ok(
   "trade ideas is its own scrolling screen",
-  !screen.includes("<TradeIdeas") &&
+  screen.includes("<TradeIdeasCard") &&
+    !screen.includes("<TradeIdeas ") &&
     !screen.includes("signals.refetch()") &&
     ideasScreen.includes("TAB_BAR_CLEARANCE") &&
     ideasScreen.includes("scroll") &&
@@ -282,6 +290,13 @@ ok("the header count is the open ideas", signalsMod.activeSignalCount([
   { status: "target hit" },
   { status: "expired" },
 ]) === 2);
+ok("the card names the best open idea", signalsMod.tradeIdeasCardLine([
+  { symbol: "POLYCAB", side: "bearish", grade: "A", status: "target hit", time: "14:45" },
+  { symbol: "BANKINDIA", side: "bullish", grade: "B", status: "triggered", time: "13:20" },
+]) === "1 active idea · BANKINDIA Long B");
+ok("a closed book says ideas come after the open", signalsMod.tradeIdeasCardLine([
+  { symbol: "HCLTECH", side: "bullish", grade: "B", status: "expired", time: "10:30" },
+]) === signalsMod.NO_ACTIVE_IDEAS);
 ok("active and finished filters keep the same order", (() => {
   const rows = [
     { status: "expired", time: "10:30" },
