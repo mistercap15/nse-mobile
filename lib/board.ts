@@ -206,6 +206,9 @@ export interface ZonesBoardPayload {
 export interface SymbolZonesPayload {
   symbol: string;
   ltp: number | null;
+  /** Deepest untouched zones. Absent on an older server; null when none was found. */
+  buy_zone?: { kind?: string; t?: string; top: number; bottom: number; mid?: number; members?: number } | null;
+  sell_zone?: { kind?: string; t?: string; top: number; bottom: number; mid?: number; members?: number } | null;
   candles_5m: { t: string; o: number; h: number; l: number; c: number }[];
   order_blocks: PriceZone[];
   fvgs: PriceZone[];
