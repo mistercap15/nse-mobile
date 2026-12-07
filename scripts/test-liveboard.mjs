@@ -123,7 +123,12 @@ const tabs = readFileSync(join(root, "app/(tabs)/_layout.tsx"), "utf8");
 ok("live is not a bottom tab", !tabs.includes('label: "Live"') && tabs.includes('label: "Research"'));
 const research = readFileSync(join(root, "app/(tabs)/research.tsx"), "utf8");
 ok("research opens the live board", research.includes("Live Board") && research.includes("/research/live-board") && research.includes("Live F&O strength funnel"));
-ok("research opens trade ideas beside the board", research.includes("Trade ideas") && research.includes("/research/trade-ideas") && research.includes("Today's pullback setups"));
+ok("research does not list trade ideas", !research.includes("/research/trade-ideas") && !research.includes("Today's pullback setups"));
+const liveBoardRoute = readFileSync(join(root, "app/research/live-board.tsx"), "utf8");
+ok(
+  "the live board header opens trade ideas",
+  liveBoardRoute.includes('"/research/trade-ideas"') && liveBoardRoute.includes(">Ideas<") && liveBoardRoute.includes("activeSignalCount"),
+);
 ok("picks and rows open the same detail route", geo.boardSymbolHref("BANKBARODA") === "/board/BANKBARODA" && geo.boardSymbolHref("m&m") === "/board/M%26M");
 ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, true) === false && geo.shouldShowBoardLoader(true, false) === false && geo.shouldShowBoardLoader(false, true) === true);
 const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
@@ -271,6 +276,12 @@ ok(
     readFileSync(join(root, "lib/board.ts"), "utf8").includes("placeholderData: () => memorySignals") &&
     readFileSync(join(root, "lib/board.ts"), "utf8").includes("export function useTradeIdeas"),
 );
+ok("the header count is the open ideas", signalsMod.activeSignalCount([
+  { status: "triggered" },
+  { status: "pending" },
+  { status: "target hit" },
+  { status: "expired" },
+]) === 2);
 ok("active and finished filters keep the same order", (() => {
   const rows = [
     { status: "expired", time: "10:30" },

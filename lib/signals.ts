@@ -34,6 +34,11 @@ export function isSignalFinished(status: string): boolean {
   return ACTIVE[status] == null;
 }
 
+/** Pending plus triggered. Matches the Active filter. */
+export function activeSignalCount(signals: { status: string }[] | undefined): number {
+  return (signals ?? []).filter((signal) => !isSignalFinished(signal.status)).length;
+}
+
 export type SignalFilter = "all" | "active" | "finished";
 
 /** Same order as the full book, narrowed to the ideas still open or already done. */
