@@ -205,6 +205,27 @@ ok("a bearish idea reads Short", signalsMod.signalSideLabel("bearish") === "Shor
 ok("finished ideas are the dimmed ones", signalsMod.isSignalFinished("target hit") && signalsMod.isSignalFinished("expired") && !signalsMod.isSignalFinished("triggered") && !signalsMod.isSignalFinished("pending"));
 ok("the day line counts signals, wins and losses", signalsMod.signalsSummaryLine(ideas.summary) === "7 signals · 3 wins · 1 loss");
 ok("an empty book says it is waiting", signalsMod.EMPTY_SIGNALS === "No setup yet, waiting for a pullback.");
+const marks = await load("lib/chartMarks.ts");
+const bankSignal = {
+  symbol: "BANKINDIA", side: "bullish", status: "triggered", time: "13:20",
+  stop: 167.58, target: 169.28, zone: { top: 168.01, bottom: 167.79 },
+};
+const finished = { ...bankSignal, symbol: "POLYCAB", status: "target hit" };
+ok("a triggered idea is the chart's only setup", (() => {
+  const plan = marks.chartPlan([], 168.77, marks.activeSignal([finished, bankSignal], "bankindia"));
+  return plan.active && plan.bands.length === 1 && plan.bands[0].label === "Buy zone" && plan.stop === 167.58 && plan.target === 169.28;
+})());
+ok("a finished idea does not mark the chart", marks.activeSignal([finished], "POLYCAB") == null);
+const context = marks.chartPlan([
+  { id: "old", side: "bullish", top: 100, bottom: 99, status: "mitigated" },
+  { id: "dead", side: "bearish", top: 120, bottom: 119, status: "invalidated" },
+  { id: "demand-far", side: "bullish", top: 90, bottom: 88, status: "active" },
+  { id: "demand", side: "bullish", top: 98, bottom: 96, status: "active" },
+  { id: "supply-far", side: "bearish", top: 130, bottom: 128, status: "active" },
+  { id: "supply", side: "bearish", top: 112, bottom: 110, status: "active" },
+  { id: "filled", side: "bullish", top: 97, bottom: 95, status: "filled" },
+], 105, null);
+ok("without a signal the chart keeps the nearest buy and sell zone", context.active === false && context.bands.map((b) => b.id).join(",") === "demand,supply" && context.stop == null && context.bands.every((b) => b.label === "Buy zone" || b.label === "Sell zone"));
 const screenIdeas = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
 ok("ideas refresh with the board and stay cached", screenIdeas.includes("signals.refetch()") && readFileSync(join(root, "lib/board.ts"), "utf8").includes('queryKey: ["live-board", "signals"]') && readFileSync(join(root, "lib/board.ts"), "utf8").includes("placeholderData: () => memorySignals"));
 
