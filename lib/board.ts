@@ -312,7 +312,13 @@ function useBoardPolling(polling: boolean) {
     placeholderData: () => memoryFlow,
     refetchInterval: polling ? (q) => flowPollIntervalMs(q.state.data?.market_state) : false,
   });
-  const signals = useQuery({
+  const signals = useBoardSignals(polling);
+  return { board, flow, signals };
+}
+
+/** The day's trade ideas. Shared with the stock chart, and cached like the board. */
+export function useBoardSignals(polling: boolean) {
+  return useQuery({
     queryKey: ["live-board", "signals"],
     queryFn: async () => {
       const next = await fetchSignals();
@@ -328,7 +334,6 @@ function useBoardPolling(polling: boolean) {
     placeholderData: () => memorySignals,
     refetchInterval: polling ? () => pollIntervalMs(memoryBoard?.market_state) : false,
   });
-  return { board, flow, signals };
 }
 
 /** Polls only while this screen is focused, the app is in front, and no chart is covering it. */
