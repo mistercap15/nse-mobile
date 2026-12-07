@@ -315,8 +315,7 @@ function useBoardPolling(polling: boolean) {
     placeholderData: () => memoryFlow,
     refetchInterval: polling ? (q) => flowPollIntervalMs(q.state.data?.market_state) : false,
   });
-  const signals = useBoardSignals(polling);
-  return { board, flow, signals };
+  return { board, flow };
 }
 
 /** The day's trade ideas. Shared with the stock chart, and cached like the board. */
@@ -344,8 +343,17 @@ export function useLiveBoard(engaged = true) {
   const focused = useIsFocused();
   const appActive = useAppActive();
   const enabled = focused && appActive && engaged;
-  const { board, flow, signals } = useBoardPolling(enabled);
-  return { board, flow, signals, polling: enabled };
+  const { board, flow } = useBoardPolling(enabled);
+  return { board, flow, polling: enabled };
+}
+
+/** Trade ideas. Polls with the board's cadence while this screen is in front. */
+export function useTradeIdeas(engaged = true) {
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const polling = focused && appActive && engaged;
+  const signals = useBoardSignals(polling);
+  return { signals, polling };
 }
 
 /** Zone chips for the ranked names. At most once a minute, and never a fresh loader. */

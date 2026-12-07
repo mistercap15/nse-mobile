@@ -34,6 +34,16 @@ export function isSignalFinished(status: string): boolean {
   return ACTIVE[status] == null;
 }
 
+export type SignalFilter = "all" | "active" | "finished";
+
+/** Same order as the full book, narrowed to the ideas still open or already done. */
+export function filterSignals<T extends { status: string; time: string }>(signals: T[], filter: SignalFilter): T[] {
+  const sorted = sortSignals(signals);
+  if (filter === "active") return sorted.filter((signal) => !isSignalFinished(signal.status));
+  if (filter === "finished") return sorted.filter((signal) => isSignalFinished(signal.status));
+  return sorted;
+}
+
 /** Triggered, then pending, then the finished book in time order. */
 export function sortSignals<T extends { status: string; time: string }>(signals: T[]): T[] {
   return [...signals].sort((a, b) => {

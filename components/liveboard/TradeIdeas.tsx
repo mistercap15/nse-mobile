@@ -1,14 +1,15 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
-import { Badge, Card, Label } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
 import { num } from "@/lib/format";
 import {
   EMPTY_SIGNALS,
+  filterSignals,
   isSignalFinished,
   signalSideLabel,
   signalStatusLabel,
   signalsSummaryLine,
-  sortSignals,
+  type SignalFilter,
   type SignalsPayload,
   type TradeSignal,
 } from "@/lib/signals";
@@ -65,24 +66,28 @@ function Level({ label, value }: { label: string; value: string }) {
 
 export function TradeIdeas({
   payload,
+  filter = "all",
   onOpen,
 }: {
   payload: SignalsPayload | undefined;
+  filter?: SignalFilter;
   onOpen: (symbol: string) => void;
 }) {
   const c = useColors();
   if (!payload) return null;
-  const list = sortSignals(payload.signals ?? []);
+  const list = filterSignals(payload.signals ?? [], filter);
+  const empty = (payload.signals ?? []).length === 0;
   return (
-    <View style={{ marginBottom: Spacing.md }}>
-      <Label>Trade ideas</Label>
-      <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", marginTop: 4 }}>
-        {signalsSummaryLine(payload.summary)}
-      </Text>
+    <View style={{ marginTop: Spacing.md }}>
+      <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600" }}>{signalsSummaryLine(payload.summary)}</Text>
       {list.length === 0 ? (
-        <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: 8 }}>{EMPTY_SIGNALS}</Text>
+        <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: Spacing.md }}>
+          {empty ? EMPTY_SIGNALS : "Nothing in this filter."}
+        </Text>
       ) : (
-        list.map((signal) => <SignalCard key={signal.id || `${signal.symbol}-${signal.time}`} signal={signal} onOpen={onOpen} />)
+        list.map((signal) => (
+          <SignalCard key={signal.id || `${signal.symbol}-${signal.time}`} signal={signal} onOpen={onOpen} />
+        ))
       )}
     </View>
   );

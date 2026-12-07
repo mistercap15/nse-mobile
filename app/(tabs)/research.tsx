@@ -45,6 +45,44 @@ const LINKS: {
   },
 ];
 
+function TradeIdeasEntry() {
+  const c = useColors();
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Trade ideas, today's pullback setups"
+      onPress={() => router.push("/research/trade-ideas" as never)}
+    >
+      {({ pressed }) => (
+        <Card style={{ padding: Spacing.md, opacity: pressed ? 0.7 : 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.md }}>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: Radius.md,
+                backgroundColor: c.accentBg,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="flash-outline" size={18} color={c.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.text, fontSize: 14, fontWeight: "700" }}>Trade ideas</Text>
+              <Text style={{ color: c.dim, fontSize: 11, marginTop: 3, lineHeight: 15 }}>
+                {"Today's pullback setups"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+          </View>
+        </Card>
+      )}
+    </Pressable>
+  );
+}
+
 function LiveBoardEntry() {
   const c = useColors();
   const router = useRouter();
@@ -99,6 +137,8 @@ export default function ResearchScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <LiveBoardEntry />
+        <View style={{ height: Spacing.sm }} />
+        <TradeIdeasEntry />
 
         <View style={{ height: Spacing.lg }} />
         <Label>Stock analysis</Label>
