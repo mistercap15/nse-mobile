@@ -20,7 +20,7 @@ import {
   vwapBadge,
   type OiTone,
 } from "@/lib/boardGeometry";
-import { boardErrorInfo, cachedBoard, cachedFlow, cachedZonesBoard, useLiveBoard, useZonesBoard, type BoardRow } from "@/lib/board";
+import { boardErrorInfo, cachedBoard, cachedFlow, cachedSignals, cachedZonesBoard, useLiveBoard, useZonesBoard, type BoardRow } from "@/lib/board";
 import { zoneChipText } from "@/lib/zones";
 import { num, pct } from "@/lib/format";
 import {
@@ -39,6 +39,7 @@ import Svg, { Path } from "react-native-svg";
 import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
 import { SymbolChartModal } from "./SymbolChartModal";
+import { TradeIdeas } from "./TradeIdeas";
 
 type Side = "bullish" | "bearish" | "all";
 
@@ -330,7 +331,7 @@ export function LiveBoardScreen() {
   const c = useColors();
   const [chartSymbol, setChartSymbol] = useState<string | null>(null);
   const boardEngaged = chartSymbol == null;
-  const { board, flow } = useLiveBoard(boardEngaged);
+  const { board, flow, signals } = useLiveBoard(boardEngaged);
   const zonesQuery = useZonesBoard(boardEngaged);
   const openChart = (symbol: string) => {
     setChartSymbol(symbol);
@@ -339,6 +340,7 @@ export function LiveBoardScreen() {
   const [sector, setSector] = useState("All");
 
   const snapshot = board.data ?? cachedBoard();
+  const ideas = signals.data ?? cachedSignals();
   const zonesSnapshot = zonesQuery.data ?? cachedZonesBoard();
   const zoneBySymbol = useMemo(() => {
     const map = new Map<string, { text: string | null; setup: boolean }>();
@@ -405,7 +407,7 @@ export function LiveBoardScreen() {
   const [pulling, setPulling] = useState(false);
   const onRefresh = () => {
     setPulling(true);
-    void Promise.all([board.refetch(), flow.refetch()]).finally(() => setPulling(false));
+    void Promise.all([board.refetch(), flow.refetch(), signals.refetch()]).finally(() => setPulling(false));
   };
 
   const syncing = !!(snapshot && (board.isFetching || flow.isFetching) && !pulling);
@@ -424,6 +426,7 @@ export function LiveBoardScreen() {
     const shortlist = flowSnapshot?.funnel.shortlist ?? data.counts.bullish + data.counts.bearish;
     body = (
       <View>
+        <TradeIdeas payload={ideas} onOpen={openChart} />
         <View style={styles.chips}>
           <IndexChip name="NIFTY" ltp={data.indices.nifty?.ltp} changePct={data.indices.nifty?.change_pct} />
           <IndexChip

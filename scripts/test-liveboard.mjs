@@ -190,6 +190,23 @@ ok("the opening wick is clipped and the session fills the chart", polyLaid.candl
 ok("the price axis has five labels", polyLaid.axis.length === 5);
 ok("setup words name the sweep and the break", zonesMod.entryBlurb(polycab.entry).includes("13:40") && zonesMod.entryBlurb(polycab.entry).includes("14:45") && zonesMod.entryTitle(polycab.entry) === "Pullback into OB");
 ok("board summary flags POLYCAB", boardZones.symbols.find((s) => s.symbol === "POLYCAB").entry_flag === true);
+const signalsMod = await load("lib/signals.ts");
+const ideas = JSON.parse(readFileSync(join(root, "fixtures/liveboard/signals-1515.json"), "utf8"));
+ok("15:15 replay has seven signals", ideas.signals.length === 7 && ideas.summary.count === 7 && ideas.summary.wins === 3 && ideas.summary.losses === 1 && ideas.through === "15:15");
+const mixed = signalsMod.sortSignals([
+  { status: "expired", time: "10:30" },
+  { status: "pending", time: "14:00" },
+  { status: "target hit", time: "13:20" },
+  { status: "triggered", time: "13:20" },
+  { status: "stop hit", time: "13:30" },
+]);
+ok("active signals lead the list", mixed.map((s) => s.status).join(",") === "triggered,pending,expired,target hit,stop hit");
+ok("a bearish idea reads Short", signalsMod.signalSideLabel("bearish") === "Short" && signalsMod.signalSideLabel("bullish") === "Long");
+ok("finished ideas are the dimmed ones", signalsMod.isSignalFinished("target hit") && signalsMod.isSignalFinished("expired") && !signalsMod.isSignalFinished("triggered") && !signalsMod.isSignalFinished("pending"));
+ok("the day line counts signals, wins and losses", signalsMod.signalsSummaryLine(ideas.summary) === "7 signals · 3 wins · 1 loss");
+ok("an empty book says it is waiting", signalsMod.EMPTY_SIGNALS === "No setup yet, waiting for a pullback.");
+const screenIdeas = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
+ok("ideas refresh with the board and stay cached", screenIdeas.includes("signals.refetch()") && readFileSync(join(root, "lib/board.ts"), "utf8").includes('queryKey: ["live-board", "signals"]') && readFileSync(join(root, "lib/board.ts"), "utf8").includes("placeholderData: () => memorySignals"));
 
 ok("green, red, and grey threads are all still lines", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");
