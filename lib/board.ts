@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "@react-navigation/native";
 import { flowPollIntervalMs, pollIntervalMs, type FlowPath } from "./boardGeometry";
+import type { SignalsPayload } from "./signals";
 import type { LiquidityLevel, NearestZone, PriceZone, StructureMark, ZoneEntry } from "./zones";
 
 // Live Board is a separate host from the NSE dashboard. The board is public;
@@ -222,6 +223,16 @@ export function fetchSymbolZones(symbol: string): Promise<SymbolZonesPayload> {
   return boardFetch<SymbolZonesPayload>(`/api/zones/${encodeURIComponent(symbol)}`, { tf: "5m" });
 }
 
+export function fetchSignals(): Promise<SignalsPayload> {
+  return boardFetch<SignalsPayload>("/api/signals");
+}
+
+let memorySignals: SignalsPayload | undefined;
+
+export function cachedSignals(): SignalsPayload | undefined {
+  return memorySignals;
+}
+
 const ZONES_POLL_MS = 60_000;
 let memoryZones: ZonesBoardPayload | undefined;
 const memorySymbolZones = new Map<string, SymbolZonesPayload>();
@@ -301,7 +312,23 @@ function useBoardPolling(polling: boolean) {
     placeholderData: () => memoryFlow,
     refetchInterval: polling ? (q) => flowPollIntervalMs(q.state.data?.market_state) : false,
   });
-  return { board, flow };
+  const signals = useQuery({
+    queryKey: ["live-board", "signals"],
+    queryFn: async () => {
+      const next = await fetchSignals();
+      memorySignals = next;
+      return next;
+    },
+    enabled: true,
+    staleTime: 4_000,
+    gcTime: BOARD_GC_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => memorySignals,
+    refetchInterval: polling ? () => pollIntervalMs(memoryBoard?.market_state) : false,
+  });
+  return { board, flow, signals };
 }
 
 /** Polls only while this screen is focused, the app is in front, and no chart is covering it. */
@@ -309,8 +336,8 @@ export function useLiveBoard(engaged = true) {
   const focused = useIsFocused();
   const appActive = useAppActive();
   const enabled = focused && appActive && engaged;
-  const { board, flow } = useBoardPolling(enabled);
-  return { board, flow, polling: enabled };
+  const { board, flow, signals } = useBoardPolling(enabled);
+  return { board, flow, signals, polling: enabled };
 }
 
 /** Zone chips for the ranked names. At most once a minute, and never a fresh loader. */
