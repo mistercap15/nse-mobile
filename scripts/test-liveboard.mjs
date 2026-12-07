@@ -216,7 +216,7 @@ ok("a triggered idea is the chart's only setup", (() => {
   return plan.active && plan.bands.length === 1 && plan.bands[0].label === "Buy zone" && plan.stop === 167.58 && plan.target === 169.28;
 })());
 ok("a finished idea does not mark the chart", marks.activeSignal([finished], "POLYCAB") == null);
-const context = marks.chartPlan([
+const contextZones = [
   { id: "old", side: "bullish", top: 100, bottom: 99, status: "mitigated" },
   { id: "dead", side: "bearish", top: 120, bottom: 119, status: "invalidated" },
   { id: "demand-far", side: "bullish", top: 90, bottom: 88, status: "active" },
@@ -224,8 +224,35 @@ const context = marks.chartPlan([
   { id: "supply-far", side: "bearish", top: 130, bottom: 128, status: "active" },
   { id: "supply", side: "bearish", top: 112, bottom: 110, status: "active" },
   { id: "filled", side: "bullish", top: 97, bottom: 95, status: "filled" },
-], 105, null);
+];
+const context = marks.chartPlan(contextZones, 105, null);
 ok("without a signal the chart keeps the nearest buy and sell zone", context.active === false && context.bands.map((b) => b.id).join(",") === "demand,supply" && context.stop == null && context.bands.every((b) => b.label === "Buy zone" || b.label === "Sell zone"));
+const published = marks.chartPlan(contextZones, 105, null, {
+  buy_zone: { kind: "order_block", t: "10:00", top: 80, bottom: 70, mid: 75, members: 3 },
+  sell_zone: { kind: "fvg", t: "11:00", top: 140, bottom: 130, mid: 135, members: 1 },
+});
+ok("published zones replace the nearest ones", published.bands.map((b) => `${b.label}:${b.bottom}-${b.top}`).join(",") === "Buy zone:70-80,Sell zone:130-140");
+ok("a null published zone is not filled in from the nearest", marks.chartPlan(contextZones, 105, null, { buy_zone: null, sell_zone: null }).bands.length === 0);
+ok("an open signal still ignores the published zones", (() => {
+  const plan = marks.chartPlan([], 168.77, marks.activeSignal([bankSignal], "BANKINDIA"), {
+    buy_zone: { top: 10, bottom: 9, mid: 9.5, members: 1 },
+  });
+  return plan.active && plan.bands[0].label === "Buy zone" && plan.bands[0].top === 168.01 && plan.stop === 167.58;
+})());
+const stretched = geo.layoutIntradayCandles(
+  [
+    { t: "10:00", o: 4100, h: 4120, l: 4090, c: 4110 },
+    { t: "10:05", o: 4110, h: 4150, l: 4100, c: 4140 },
+    { t: "10:10", o: 4140, h: 4160, l: 4130, c: 4155 },
+  ],
+  360,
+  400,
+  { extraPrices: [3964, 3980] },
+);
+ok(
+  "a buy zone under the session stays on the chart",
+  stretched && stretched.yAt(3964) >= stretched.plotTop && stretched.yAt(3964) <= stretched.plotBot && stretched.yAt(4155) < stretched.yAt(3964),
+);
 const screenIdeas = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
 ok("ideas refresh with the board and stay cached", screenIdeas.includes("signals.refetch()") && readFileSync(join(root, "lib/board.ts"), "utf8").includes('queryKey: ["live-board", "signals"]') && readFileSync(join(root, "lib/board.ts"), "utf8").includes("placeholderData: () => memorySignals"));
 

@@ -488,8 +488,8 @@ function priceText(n: number): string {
 /**
  * Price window for one session. A wick that jumps more than three median
  * candle-ranges past the next extreme is clipped, so one opening spike does
- * not flatten the rest of the day. Extra prices (a zone, VWAP) join the
- * window only when they sit inside that same fence.
+ * not flatten the rest of the day. Extra prices, such as a buy zone sitting
+ * under the session, always stretch the window so the band stays on screen.
  */
 export function candleScale(
   candles: { h: number; l: number }[],
@@ -510,8 +510,8 @@ export function candleScale(
   if (lows.length > 1 && lows[1] - lows[0] > fence) lo = lows[1];
   for (const price of extra) {
     if (!Number.isFinite(price)) continue;
-    if (price > hi && price - hi <= fence) hi = price;
-    if (price < lo && lo - price <= fence) lo = price;
+    if (price > hi) hi = price;
+    if (price < lo) lo = price;
   }
   if (!(hi > lo)) {
     hi = Math.max(hi, lo) + fence;

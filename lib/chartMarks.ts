@@ -21,6 +21,16 @@ export interface MarkSignal {
   zone?: { top: number; bottom: number } | null;
 }
 
+/** Deepest untouched zone from /api/zones. Null means the server looked and found none. */
+export interface PublishedZone {
+  kind?: string;
+  t?: string;
+  top: number;
+  bottom: number;
+  mid?: number;
+  members?: number;
+}
+
 export interface ChartBand {
   id: string;
   label: "Buy zone" | "Sell zone";
@@ -70,11 +80,24 @@ export function activeSignal(signals: MarkSignal[] | undefined, symbol: string):
   return hits[0] ?? null;
 }
 
+function readPublished(value: unknown): { top: number; bottom: number } | null {
+  if (!value || typeof value !== "object") return null;
+  const zone = value as { top?: number; bottom?: number };
+  if (!Number.isFinite(zone.top) || !Number.isFinite(zone.bottom) || !(zone.top! > zone.bottom!)) return null;
+  return { top: zone.top!, bottom: zone.bottom! };
+}
+
 /**
- * One open setup, or else the nearest demand zone under the price and the
- * nearest supply zone over it. Invalidated and mitigated zones stay off.
+ * One open setup, or else the server's deepest buy and sell zones.
+ * An older payload with neither field falls back to the nearest untouched
+ * demand zone under the price and supply zone over it.
  */
-export function chartPlan(zones: MarkZone[], price: number, signal: MarkSignal | null): ChartPlan {
+export function chartPlan(
+  zones: MarkZone[],
+  price: number,
+  signal: MarkSignal | null,
+  source?: object | null,
+): ChartPlan {
   const setup = signal?.zone;
   if (signal && setup && Number.isFinite(setup.top) && Number.isFinite(setup.bottom) && setup.top > setup.bottom) {
     const label = signal.side === "bearish" ? "Sell zone" : "Buy zone";
@@ -83,6 +106,19 @@ export function chartPlan(zones: MarkZone[], price: number, signal: MarkSignal |
       bands: [band("setup", label, setup.top, setup.bottom)],
       stop: Number.isFinite(signal.stop) ? signal.stop : null,
       target: Number.isFinite(signal.target) ? signal.target : null,
+    };
+  }
+  if (source && ("buy_zone" in source || "sell_zone" in source)) {
+    const buy = readPublished((source as { buy_zone?: unknown }).buy_zone);
+    const sell = readPublished((source as { sell_zone?: unknown }).sell_zone);
+    return {
+      active: false,
+      bands: [
+        ...(buy ? [band("buy", "Buy zone", buy.top, buy.bottom)] : []),
+        ...(sell ? [band("sell", "Sell zone", sell.top, sell.bottom)] : []),
+      ],
+      stop: null,
+      target: null,
     };
   }
   const usable = zones.filter(zoneIsUsable);

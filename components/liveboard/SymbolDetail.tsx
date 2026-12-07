@@ -224,6 +224,7 @@ export function SymbolDetail({ symbol }: { symbol: string }) {
             [...(zones?.order_blocks ?? []), ...(zones?.fvgs ?? [])],
             zones?.ltp ?? quote?.ltp ?? data.candles_5m.at(-1)?.c ?? 0,
             activeSignal(signalsQuery.data?.signals, symbol),
+            zones,
           )}
         />
       </View>
