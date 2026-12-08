@@ -11,6 +11,7 @@ export interface TradeSignal {
   target: number;
   rr: number;
   status: string;
+  reason?: string | null;
 }
 
 export interface SignalsSummary {
@@ -25,6 +26,8 @@ export interface SignalsPayload {
   session?: string;
   through?: string;
   updated_at?: string | null;
+  rule_version?: string | null;
+  paper_test?: boolean;
   summary: SignalsSummary;
   signals: TradeSignal[];
 }
@@ -34,6 +37,7 @@ const ACTIVE: Record<string, number> = {
   triggered: 0,
   waiting_fill: 1,
   pending: 1,
+  confirming: 1,
 };
 
 export function isSignalFinished(status: string): boolean {
@@ -101,6 +105,8 @@ export function signalStatusLabel(status: string): string {
   switch (status) {
     case "waiting_fill":
       return "Waiting fill";
+    case "confirming":
+      return "In zone";
     case "filled":
       return "Filled";
     case "win":
@@ -118,7 +124,7 @@ export function signalStatusLabel(status: string): string {
 }
 
 const FILLED = new Set(["filled", "win", "loss"]);
-const NEW_STATUS = new Set(["waiting_fill", "filled", "win", "loss", "missed"]);
+const NEW_STATUS = new Set(["waiting_fill", "filled", "win", "loss", "missed", "confirming"]);
 
 /** Once the feed uses the new statuses, the headline counts only trades that filled. */
 export function filledTradeSummary(signals: TradeSignal[], summary?: SignalsSummary | null): SignalsSummary {

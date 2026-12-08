@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "@react-navigation/native";
 import { flowPollIntervalMs, pollIntervalMs, type FlowPath } from "./boardGeometry";
 import type { ActionsPayload } from "./actions";
+import { normalizePaperTest, type PaperTestPayload } from "./papertest";
 import { msUntilMinuteMark } from "./schedule";
 import type { SignalsPayload } from "./signals";
 import type { LiquidityLevel, NearestZone, PriceZone, StructureMark, ZoneEntry } from "./zones";
@@ -236,8 +237,19 @@ export function fetchActions(): Promise<ActionsPayload> {
   return boardFetch<ActionsPayload>("/api/actions");
 }
 
+/** Missing on an older server. A 404 is an empty scorecard, not a failed screen. */
+export async function fetchPaperTest(): Promise<PaperTestPayload | null> {
+  try {
+    return normalizePaperTest(await boardFetch<unknown>("/api/papertest"));
+  } catch (err) {
+    if (err instanceof BoardError && (err.status === 404 || err.status === 501)) return null;
+    throw err;
+  }
+}
+
 let memorySignals: SignalsPayload | undefined;
 let memoryActions: ActionsPayload | undefined;
+let memoryPaper: PaperTestPayload | null | undefined;
 
 export function cachedSignals(): SignalsPayload | undefined {
   return memorySignals;
@@ -245,6 +257,10 @@ export function cachedSignals(): SignalsPayload | undefined {
 
 export function cachedActions(): ActionsPayload | undefined {
   return memoryActions;
+}
+
+export function cachedPaperTest(): PaperTestPayload | null | undefined {
+  return memoryPaper;
 }
 
 const ZONES_POLL_MS = 60_000;
@@ -377,6 +393,30 @@ export function useActions(engaged = true) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     placeholderData: () => memoryActions,
+    refetchInterval: polling ? () => msUntilMinuteMark() : false,
+  });
+}
+
+/** Scorecard for the paper test. Hidden when the route is not deployed yet. */
+export function usePaperTest(engaged = true) {
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const polling = focused && appActive && engaged;
+  return useQuery({
+    queryKey: ["live-board", "papertest"],
+    queryFn: async () => {
+      const next = await fetchPaperTest();
+      memoryPaper = next;
+      return next;
+    },
+    enabled: true,
+    staleTime: 50_000,
+    gcTime: BOARD_GC_MS,
+    retry: (count, err) => !(err instanceof BoardError && (err.status === 404 || err.status === 501)) && count < 1,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => memoryPaper,
     refetchInterval: polling ? () => msUntilMinuteMark() : false,
   });
 }

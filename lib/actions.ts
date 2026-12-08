@@ -1,6 +1,6 @@
 // "What to do now" rows. Missing fields stay empty so an older server still loads.
 
-export type ActionState = "WAIT" | "WATCH" | "ENTER" | "IN_TRADE" | "AVOID";
+export type ActionState = "WAIT" | "WATCH" | "CONFIRMING" | "ENTER" | "IN_TRADE" | "AVOID";
 
 export interface PriceBand {
   top: number;
@@ -32,21 +32,24 @@ export interface ActionRow {
 
 export interface ActionsPayload {
   updated_at?: string | null;
+  rule_version?: string | null;
+  paper_test?: boolean;
   actions?: unknown;
   rows?: unknown;
 }
 
-const STATES: ActionState[] = ["ENTER", "IN_TRADE", "WATCH", "WAIT", "AVOID"];
+const STATES: ActionState[] = ["ENTER", "IN_TRADE", "CONFIRMING", "WATCH", "WAIT", "AVOID"];
 
 export const ACTION_STATE_LABEL: Record<ActionState, string> = {
   ENTER: "Enter now",
   IN_TRADE: "In trade",
+  CONFIRMING: "In zone",
   WATCH: "Watch",
   WAIT: "Wait",
   AVOID: "Avoid",
 };
 
-const OPEN_GROUPS: ActionState[] = ["ENTER", "IN_TRADE", "WATCH"];
+const OPEN_GROUPS: ActionState[] = ["ENTER", "IN_TRADE", "CONFIRMING", "WATCH"];
 
 export function actionGroupOrder(): { state: ActionState; folded: boolean; title: string }[] {
   return [
@@ -129,10 +132,22 @@ export function groupActions(rows: ActionRow[]): { state: ActionState; folded: b
     .filter((group) => group.rows.length > 0);
 }
 
+function sessionClock(hhmm: string | null | undefined, now: number): string {
+  return hhmm && /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : istHHmm(now);
+}
+
 /** Nothing to act on until 09:45 IST. Prefer the feed's clock when it sent one. */
 export function ideasAreForming(hhmm: string | null | undefined, now = Date.now()): boolean {
-  const clock = hhmm && /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : istHHmm(now);
-  return clock < "09:45";
+  return sessionClock(hhmm, now) < "09:45";
+}
+
+/** New entries stop at 11:30 IST. Open trades are still managed. */
+export function entriesAreClosed(hhmm: string | null | undefined, now = Date.now()): boolean {
+  return sessionClock(hhmm, now) >= "11:30";
+}
+
+export function isPaperTest(payload: { paper_test?: unknown } | null | undefined): boolean {
+  return payload?.paper_test === true;
 }
 
 export function istHHmm(now = Date.now()): string {
@@ -148,6 +163,8 @@ export function istHHmm(now = Date.now()): string {
 }
 
 export const ZONES_FORMING = "Zones forming, nothing to do until 9:45";
+export const NO_NEW_ENTRIES = "No new entries after 11:30 - managing open trades only";
+export const PAPER_NOTE = "Paper test - not proven yet. Don't trade with real money.";
 
 export function actionForSymbol(rows: ActionRow[], symbol: string): ActionRow | null {
   const name = symbol.trim().toUpperCase();

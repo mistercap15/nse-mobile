@@ -4,9 +4,13 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Badge, Card } from "@/components/ui";
 import {
   ACTION_STATE_LABEL,
+  NO_NEW_ENTRIES,
+  PAPER_NOTE,
   ZONES_FORMING,
+  entriesAreClosed,
   groupActions,
   ideasAreForming,
+  isPaperTest,
   normalizeActions,
   type ActionRow,
   type ActionState,
@@ -18,7 +22,7 @@ import { Spacing, Type, useColors, type AppColors } from "@/lib/theme";
 
 function stateColor(c: AppColors, state: ActionState): string {
   if (state === "ENTER" || state === "IN_TRADE") return c.green;
-  if (state === "WATCH") return c.amber;
+  if (state === "WATCH" || state === "CONFIRMING") return c.amber;
   if (state === "AVOID") return c.red;
   return c.dim;
 }
@@ -48,7 +52,7 @@ function ActionCard({ row, onOpen }: { row: ActionRow; onOpen: (symbol: string) 
           <Badge text={ACTION_STATE_LABEL[row.state]} color={chip} small />
         </View>
         {row.reason ? (
-          <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: 8 }} numberOfLines={2}>
+          <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: 8 }} numberOfLines={3}>
             {row.reason}
           </Text>
         ) : null}
@@ -85,6 +89,17 @@ function ActionCard({ row, onOpen }: { row: ActionRow; onOpen: (symbol: string) 
   );
 }
 
+function PaperMark({ on }: { on: boolean }) {
+  const c = useColors();
+  if (!on) return null;
+  return (
+    <View style={{ marginTop: Spacing.md }}>
+      <Badge text="On test" color={c.amber} small />
+      <Text style={{ color: c.soft, fontSize: 12, lineHeight: 16, marginTop: 6 }}>{PAPER_NOTE}</Text>
+    </View>
+  );
+}
+
 function Level({ label, value }: { label: string; value: string }) {
   const c = useColors();
   return (
@@ -105,24 +120,44 @@ export function ActionBoard({
   const c = useColors();
   const [openFold, setOpenFold] = useState<Partial<Record<ActionState, boolean>>>({});
   const clock = payload?.updated_at ?? null;
+  const onTest = isPaperTest(payload);
   if (ideasAreForming(clock)) {
     return (
-      <Card style={{ marginTop: Spacing.md, padding: Spacing.md }}>
-        <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{ZONES_FORMING}</Text>
-      </Card>
+      <View>
+        <PaperMark on={onTest} />
+        <Card style={{ marginTop: Spacing.md, padding: Spacing.md }}>
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{ZONES_FORMING}</Text>
+        </Card>
+      </View>
     );
   }
-  if (!payload) return null;
-  const groups = groupActions(normalizeActions(payload));
-  if (!groups.length) {
+  const closed = entriesAreClosed(clock);
+  if (!payload) {
+    if (!closed) return null;
     return (
-      <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: Spacing.md }}>
-        Nothing to do right now.
-      </Text>
+      <View>
+        <PaperMark on={onTest} />
+        <Card style={{ marginTop: Spacing.md, padding: Spacing.md }}>
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{NO_NEW_ENTRIES}</Text>
+        </Card>
+      </View>
     );
   }
+  const groups = groupActions(normalizeActions(payload));
   return (
-    <View style={{ marginTop: Spacing.md }}>
+    <View>
+      <PaperMark on={onTest} />
+      {closed ? (
+        <Card style={{ marginTop: Spacing.md, padding: Spacing.md }}>
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{NO_NEW_ENTRIES}</Text>
+        </Card>
+      ) : null}
+      {!groups.length && !closed ? (
+        <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: Spacing.md }}>
+          Nothing to do right now.
+        </Text>
+      ) : null}
+      <View style={{ marginTop: closed ? 0 : Spacing.sm }}>
       {groups.map((group) => {
         const folded = group.folded && !openFold[group.state];
         return (
@@ -147,6 +182,7 @@ export function ActionBoard({
           </View>
         );
       })}
+      </View>
     </View>
   );
 }
