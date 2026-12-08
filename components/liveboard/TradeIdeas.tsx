@@ -7,6 +7,7 @@ import { cachedSignals, useTradeIdeas } from "@/lib/board";
 import { num } from "@/lib/format";
 import {
   EMPTY_SIGNALS,
+  filledTradeSummary,
   filterSignals,
   isSignalFinished,
   signalSideLabel,
@@ -20,9 +21,9 @@ import {
 import { Radius, Spacing, Type, useColors, type AppColors } from "@/lib/theme";
 
 function statusColor(c: AppColors, status: string): string {
-  if (status === "target hit" || status === "triggered") return c.green;
-  if (status === "stop hit") return c.red;
-  if (status === "pending") return c.amber;
+  if (status === "target hit" || status === "triggered" || status === "win" || status === "filled") return c.green;
+  if (status === "stop hit" || status === "loss") return c.red;
+  if (status === "pending" || status === "waiting_fill") return c.amber;
   return c.dim;
 }
 
@@ -126,7 +127,9 @@ export function TradeIdeas({
   const empty = (payload.signals ?? []).length === 0;
   return (
     <View style={{ marginTop: Spacing.md }}>
-      <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600" }}>{signalsSummaryLine(payload.summary)}</Text>
+      <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600" }}>
+        {signalsSummaryLine(filledTradeSummary(payload.signals ?? [], payload.summary))}
+      </Text>
       {list.length === 0 ? (
         <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: Spacing.md }}>
           {empty ? EMPTY_SIGNALS : "Nothing in this filter."}

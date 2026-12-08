@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { RefreshControl, ScrollView } from "react-native";
+import { RefreshControl, ScrollView, Text } from "react-native";
 import { ErrorState, Loading, Segmented } from "@/components/ui";
 import { boardErrorInfo, cachedSignals, useTradeIdeas } from "@/lib/board";
 import type { SignalFilter } from "@/lib/signals";
@@ -43,6 +43,11 @@ export function TradeIdeasScreen() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />}
       >
         <Segmented<SignalFilter> scroll value={filter} onChange={setFilter} options={FILTERS} />
+        {payload?.updated_at ? (
+          <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: Spacing.sm }}>
+            {`Updated ${payload.updated_at}`}
+          </Text>
+        ) : null}
         {body}
       </ScrollView>
       <SymbolChartModal symbol={chartSymbol} visible={chartSymbol != null} onClose={() => setChartSymbol(null)} />

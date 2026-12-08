@@ -3,8 +3,9 @@ import { Text, useWindowDimensions, View } from "react-native";
 import Svg, { Line, Rect, Text as SvgText } from "react-native-svg";
 import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
 import { Badge, Card, ErrorState, KV, Label, Loading, StatCard, StatRow } from "@/components/ui";
-import { boardErrorInfo, useBoardSignals, useBoardSymbol, useSymbolZones } from "@/lib/board";
-import { activeSignal, chartPlan, type ChartPlan } from "@/lib/chartMarks";
+import { actionForSymbol, normalizeActions, type ActionRow } from "@/lib/actions";
+import { boardErrorInfo, cachedActions, useActions, useBoardSignals, useBoardSymbol, useSymbolZones } from "@/lib/board";
+import { activeSignal, chartPlan, type ChartPlan, type MarkSignal } from "@/lib/chartMarks";
 import { layoutIntradayCandles, oiTagTone, statusLine, vwapBadge } from "@/lib/boardGeometry";
 import { spreadLabels, zoneChartHeight } from "@/lib/zones";
 import { num, pct } from "@/lib/format";
@@ -15,6 +16,20 @@ function toneColor(c: AppColors, tag: string | null | undefined): string {
   if (tone === "up") return c.green;
   if (tone === "down") return c.red;
   return c.dim;
+}
+
+function chartIdea(action: ActionRow | null, signal: MarkSignal | null): MarkSignal | null {
+  const plan = action?.plan;
+  if (!plan || action.state === "WAIT" || action.state === "AVOID") return signal;
+  return {
+    symbol: action.symbol,
+    side: action.side === "short" ? "bearish" : "bullish",
+    status: "triggered",
+    time: action.updated_at ?? "",
+    entry: plan.entry,
+    stop: plan.stop,
+    target: plan.target,
+  };
 }
 
 function signed(n: number | null | undefined, decimals = 2): string {
@@ -37,6 +52,7 @@ function CandleChart({
   const [width, setWidth] = useState(0);
   const extraPrices = useMemo(() => {
     const prices = plan.bands.flatMap((band) => [band.top, band.bottom]);
+    if (plan.entry != null) prices.push(plan.entry);
     if (plan.stop != null) prices.push(plan.stop);
     if (plan.target != null) prices.push(plan.target);
     return prices;
@@ -53,6 +69,7 @@ function CandleChart({
       const fill = band.label === "Sell zone" ? c.red : c.green;
       marks.push({ id: band.id, y, text: plan.active ? band.label : `${band.label}  ${band.range}`, fill });
     }
+    if (plan.entry != null) marks.push({ id: "entry", y: laid.yAt(plan.entry), text: `Entry ${num(plan.entry, 2)}`, fill: c.accent });
     if (plan.stop != null) marks.push({ id: "stop", y: laid.yAt(plan.stop), text: `Stop ${num(plan.stop, 2)}`, fill: c.red });
     if (plan.target != null) marks.push({ id: "target", y: laid.yAt(plan.target), text: `Target ${num(plan.target, 2)}`, fill: c.green });
     return spreadLabels(
@@ -61,7 +78,7 @@ function CandleChart({
       laid.plotTop + 8,
       laid.plotBot - 6,
     );
-  }, [c.green, c.red, laid, plan]);
+  }, [c.accent, c.green, c.red, laid, plan]);
   const grid = isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.08)";
 
   return (
@@ -105,6 +122,16 @@ function CandleChart({
               </React.Fragment>
             );
           })}
+          {plan.entry != null ? (
+            <Line
+              x1={laid.plotLeft}
+              x2={laid.plotRight}
+              y1={laid.yAt(plan.entry)}
+              y2={laid.yAt(plan.entry)}
+              stroke={c.accent}
+              strokeWidth={1}
+            />
+          ) : null}
           {plan.stop != null ? (
             <Line
               x1={laid.plotLeft}
@@ -167,7 +194,12 @@ export function SymbolDetail({ symbol }: { symbol: string }) {
   const { query } = useBoardSymbol(symbol);
   const zonesQuery = useSymbolZones(symbol);
   const signalsQuery = useBoardSignals(false);
+  const actionsQuery = useActions(true);
   const zones = zonesQuery.data;
+  const idea = chartIdea(
+    actionForSymbol(normalizeActions(actionsQuery.data ?? cachedActions()), symbol),
+    activeSignal(signalsQuery.data?.signals, symbol),
+  );
 
   if (query.isPending && !query.data) {
     return <Loading text={`Loading ${symbol}`} />;
@@ -223,7 +255,7 @@ export function SymbolDetail({ symbol }: { symbol: string }) {
           plan={chartPlan(
             [...(zones?.order_blocks ?? []), ...(zones?.fvgs ?? [])],
             zones?.ltp ?? quote?.ltp ?? data.candles_5m.at(-1)?.c ?? 0,
-            activeSignal(signalsQuery.data?.signals, symbol),
+            idea,
             zones,
           )}
         />
