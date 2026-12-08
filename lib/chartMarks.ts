@@ -94,7 +94,7 @@ function readPublished(value: unknown): { top: number; bottom: number } | null {
  * An older payload with neither field falls back to the nearest untouched
  * demand zone under the price and supply zone over it.
  */
-const OPEN_IDEA = new Set(["pending", "triggered", "waiting_fill", "filled"]);
+const OPEN_IDEA = new Set(["pending", "triggered", "waiting_fill", "filled", "confirming"]);
 
 function finite(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;

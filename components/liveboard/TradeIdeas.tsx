@@ -23,7 +23,7 @@ import { Radius, Spacing, Type, useColors, type AppColors } from "@/lib/theme";
 function statusColor(c: AppColors, status: string): string {
   if (status === "target hit" || status === "triggered" || status === "win" || status === "filled") return c.green;
   if (status === "stop hit" || status === "loss") return c.red;
-  if (status === "pending" || status === "waiting_fill") return c.amber;
+  if (status === "pending" || status === "waiting_fill" || status === "confirming") return c.amber;
   return c.dim;
 }
 
@@ -54,6 +54,11 @@ function SignalCard({ signal, onOpen }: { signal: TradeSignal; onOpen: (symbol: 
           <Level label="Target" value={num(signal.target, 2)} />
           <Level label="R:R" value={Number.isFinite(signal.rr) ? signal.rr.toFixed(2) : "—"} />
         </View>
+        {signal.reason ? (
+          <Text style={{ color: c.soft, fontSize: 12, lineHeight: 16, marginTop: 8 }} numberOfLines={2}>
+            {signal.reason}
+          </Text>
+        ) : null}
       </Card>
     </Pressable>
   );

@@ -315,22 +315,26 @@ ok("active and finished filters keep the same order", (() => {
 
 const actionsMod = await load("lib/actions.ts");
 const scheduleMod = await load("lib/schedule.ts");
-ok("actions group enter, in trade, then watch, with waiting and avoid folded", (() => {
+ok("actions group enter, in trade, confirming, then watch, with waiting and avoid folded", (() => {
   const groups = actionsMod.groupActions(actionsMod.normalizeActions({
     actions: [
-      { symbol: "zzz", side: "bearish", state: "AVOID", reason: "skip" },
+      { symbol: "zzz", side: "bearish", state: "AVOID", reason: "No new entries after 11:30" },
       { symbol: "aaa", side: "long", state: "WAIT", reason: "not yet" },
-      { symbol: "bbb", side: "bullish", state: "WATCH", reason: "near" },
+      { symbol: "bbb", side: "bullish", state: "WATCH", reason: "Wait for a 5-min candle to close back out of the zone" },
+      { symbol: "eee", side: "long", state: "CONFIRMING", reason: "In the zone - wait for the close" },
       { symbol: "ccc", side: "short", state: "ENTER", reason: "in the zone", plan: { entry: 10, stop: 9, target: 12, rr: 2 } },
       { symbol: "ddd", side: "long", state: "IN_TRADE", reason: "filled" },
     ],
   }));
   return groups.map((group) => `${group.state}:${group.folded}:${group.title}`).join("|") ===
-    "ENTER:false:Enter now|IN_TRADE:false:In trade|WATCH:false:Watch|WAIT:true:Waiting|AVOID:true:Avoid";
+    "ENTER:false:Enter now|IN_TRADE:false:In trade|CONFIRMING:false:In zone|WATCH:false:Watch|WAIT:true:Waiting|AVOID:true:Avoid";
 })());
 ok("before 09:45 the board says zones are forming", actionsMod.ideasAreForming("09:44") === true && actionsMod.ideasAreForming("09:45") === false && actionsMod.ideasAreForming("14:50") === false);
+ok("after 11:30 new entries are closed", actionsMod.entriesAreClosed("11:29") === false && actionsMod.entriesAreClosed("11:30") === true && actionsMod.entriesAreClosed("14:50") === true);
+ok("the paper flag is only on when the server says so", actionsMod.isPaperTest({ paper_test: true }) === true && actionsMod.isPaperTest({}) === false && actionsMod.isPaperTest(null) === false);
 ok("the minute clock lands just after the minute", scheduleMod.msUntilMinuteMark(1_700_000_003_100) > 0 && scheduleMod.msUntilMinuteMark(1_700_000_003_100) < 60_000);
 ok("a missed idea is too fast to enter", signalsMod.signalStatusLabel("missed") === "Too fast to enter");
+ok("an idea in the zone stays open and reads In zone", signalsMod.signalStatusLabel("confirming") === "In zone" && signalsMod.isSignalFinished("confirming") === false);
 ok("the summary counts only filled trades", (() => {
   const summary = signalsMod.filledTradeSummary([
     { status: "waiting_fill" },
@@ -345,12 +349,49 @@ ok("an older feed still uses its own summary", signalsMod.filledTradeSummary(
   [{ status: "pending" }, { status: "expired" }],
   { count: 7, wins: 3, losses: 1 },
 ).count === 7);
+const paperMod = await load("lib/papertest.ts");
+ok("a paper scorecard keeps the record and drops a missing feed", (() => {
+  const card = paperMod.normalizePaperTest({
+    rule_version: "confirm-v1",
+    paper_test: true,
+    target_trades: 100,
+    totals: { fills: 12, wins: 7, losses: 4, net_r: 3.5, net_r_after_costs: 2.1, win_rate: 0.5 },
+    days: [
+      { date: "2026-12-04", backfilled: true, fills: 3, wins: 2, losses: 1, net_r: 1.2 },
+      { date: "2026-12-08", backfilled: false, fills: 2, wins: 1, losses: 1, net_r: 0.4 },
+    ],
+  });
+  return card &&
+    card.totals.fills === 12 &&
+    card.days[0].date === "2026-12-08" &&
+    card.days[1].backfilled === true &&
+    paperMod.paperProgress(12, 100) === "12 of 100 trades" &&
+    paperMod.paperWinRatePct(0.5) === 50 &&
+    paperMod.paperWinRatePct(62) === 62 &&
+    paperMod.normalizePaperTest({ ok: true }) == null;
+})());
+ok("an idea waiting for the close still marks the chart", (() => {
+  const plan = marks.chartPlan([], 168, { symbol: "BANKINDIA", side: "bullish", status: "confirming", time: "10:20", entry: 168.01, stop: 167.58, target: 169.28 });
+  return plan.active === true && plan.entry === 168.01 && plan.stop === 167.58 && plan.target === 169.28;
+})());
+const ideasSrc = readFileSync(join(root, "components/liveboard/TradeIdeas.tsx"), "utf8");
+const actionsSrc = readFileSync(join(root, "components/liveboard/ActionBoard.tsx"), "utf8");
+ok(
+  "the paper test shows its badge, the close banner, and the reason text",
+  actionsSrc.includes("On test") &&
+    actionsSrc.includes("NO_NEW_ENTRIES") &&
+    !actionsSrc.includes("place a limit") &&
+    ideasSrc.includes("signal.reason") &&
+    ideasScreen.includes("PaperScorecard") &&
+    ideasScreen.includes("PAPER_NOTE"),
+);
 const boardSrc = readFileSync(join(root, "lib/board.ts"), "utf8");
 const pkg = readFileSync(join(root, "package.json"), "utf8");
 ok(
   "actions, signals and zones share the minute clock, and push is not in this build",
   boardSrc.includes('queryKey: ["live-board", "actions"]') &&
     boardSrc.includes("msUntilMinuteMark") &&
+    boardSrc.includes('"/api/papertest"') &&
     !boardSrc.includes("registerPush") &&
     !pkg.includes("expo-notifications") &&
     !pkg.includes("expo-device"),
