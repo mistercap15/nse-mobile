@@ -16,6 +16,7 @@ export interface MarkSignal {
   side: string;
   status: string;
   time: string;
+  entry?: number | null;
   stop: number;
   target: number;
   zone?: { top: number; bottom: number } | null;
@@ -40,9 +41,10 @@ export interface ChartBand {
 }
 
 export interface ChartPlan {
-  /** True when the marks are the stock's open signal, so stop and target are drawn. */
+  /** True when entry, stop and target belong to an open idea. */
   active: boolean;
   bands: ChartBand[];
+  entry: number | null;
   stop: number | null;
   target: number | null;
 }
@@ -92,34 +94,20 @@ function readPublished(value: unknown): { top: number; bottom: number } | null {
  * An older payload with neither field falls back to the nearest untouched
  * demand zone under the price and supply zone over it.
  */
-export function chartPlan(
-  zones: MarkZone[],
-  price: number,
-  signal: MarkSignal | null,
-  source?: object | null,
-): ChartPlan {
-  const setup = signal?.zone;
-  if (signal && setup && Number.isFinite(setup.top) && Number.isFinite(setup.bottom) && setup.top > setup.bottom) {
-    const label = signal.side === "bearish" ? "Sell zone" : "Buy zone";
-    return {
-      active: true,
-      bands: [band("setup", label, setup.top, setup.bottom)],
-      stop: Number.isFinite(signal.stop) ? signal.stop : null,
-      target: Number.isFinite(signal.target) ? signal.target : null,
-    };
-  }
+const OPEN_IDEA = new Set(["pending", "triggered", "waiting_fill", "filled"]);
+
+function finite(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function contextBands(zones: MarkZone[], price: number, source?: object | null): ChartBand[] {
   if (source && ("buy_zone" in source || "sell_zone" in source)) {
     const buy = readPublished((source as { buy_zone?: unknown }).buy_zone);
     const sell = readPublished((source as { sell_zone?: unknown }).sell_zone);
-    return {
-      active: false,
-      bands: [
-        ...(buy ? [band("buy", "Buy zone", buy.top, buy.bottom)] : []),
-        ...(sell ? [band("sell", "Sell zone", sell.top, sell.bottom)] : []),
-      ],
-      stop: null,
-      target: null,
-    };
+    return [
+      ...(buy ? [band("buy", "Buy zone", buy.top, buy.bottom)] : []),
+      ...(sell ? [band("sell", "Sell zone", sell.top, sell.bottom)] : []),
+    ];
   }
   const usable = zones.filter(zoneIsUsable);
   const demand = usable
@@ -128,13 +116,30 @@ export function chartPlan(
   const supply = usable
     .filter((zone) => zone.side === "bearish" && zone.bottom > price)
     .sort((a, b) => a.bottom - b.bottom)[0];
+  return [
+    ...(demand ? [band(demand.id, "Buy zone", demand.top, demand.bottom)] : []),
+    ...(supply ? [band(supply.id, "Sell zone", supply.top, supply.bottom)] : []),
+  ];
+}
+
+export function chartPlan(
+  zones: MarkZone[],
+  price: number,
+  signal: MarkSignal | null,
+  source?: object | null,
+): ChartPlan {
+  const open = signal != null && OPEN_IDEA.has(signal.status);
+  const bands = contextBands(zones, price, source);
+  const setup = signal?.zone;
+  if (open && bands.length === 0 && setup && Number.isFinite(setup.top) && Number.isFinite(setup.bottom) && setup.top > setup.bottom) {
+    const label = signal.side === "bearish" || signal.side === "short" ? "Sell zone" : "Buy zone";
+    bands.push(band("setup", label, setup.top, setup.bottom));
+  }
   return {
-    active: false,
-    bands: [
-      ...(demand ? [band(demand.id, "Buy zone", demand.top, demand.bottom)] : []),
-      ...(supply ? [band(supply.id, "Sell zone", supply.top, supply.bottom)] : []),
-    ],
-    stop: null,
-    target: null,
+    active: open,
+    bands,
+    entry: open ? finite(signal.entry) : null,
+    stop: open ? finite(signal.stop) : null,
+    target: open ? finite(signal.target) : null,
   };
 }

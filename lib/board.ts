@@ -3,6 +3,8 @@ import { AppState } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "@react-navigation/native";
 import { flowPollIntervalMs, pollIntervalMs, type FlowPath } from "./boardGeometry";
+import type { ActionsPayload } from "./actions";
+import { msUntilMinuteMark } from "./schedule";
 import type { SignalsPayload } from "./signals";
 import type { LiquidityLevel, NearestZone, PriceZone, StructureMark, ZoneEntry } from "./zones";
 
@@ -230,10 +232,19 @@ export function fetchSignals(): Promise<SignalsPayload> {
   return boardFetch<SignalsPayload>("/api/signals");
 }
 
+export function fetchActions(): Promise<ActionsPayload> {
+  return boardFetch<ActionsPayload>("/api/actions");
+}
+
 let memorySignals: SignalsPayload | undefined;
+let memoryActions: ActionsPayload | undefined;
 
 export function cachedSignals(): SignalsPayload | undefined {
   return memorySignals;
+}
+
+export function cachedActions(): ActionsPayload | undefined {
+  return memoryActions;
 }
 
 const ZONES_POLL_MS = 60_000;
@@ -334,7 +345,7 @@ export function useBoardSignals(polling: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     placeholderData: () => memorySignals,
-    refetchInterval: polling ? () => pollIntervalMs(memoryBoard?.market_state) : false,
+    refetchInterval: polling ? () => msUntilMinuteMark() : false,
   });
 }
 
@@ -347,7 +358,30 @@ export function useLiveBoard(engaged = true) {
   return { board, flow, polling: enabled };
 }
 
-/** Trade ideas. Polls with the board's cadence while this screen is in front. */
+/** Actions, signals and zones share one clock: about five seconds after each minute. */
+export function useActions(engaged = true) {
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const polling = focused && appActive && engaged;
+  return useQuery({
+    queryKey: ["live-board", "actions"],
+    queryFn: async () => {
+      const next = await fetchActions();
+      memoryActions = next;
+      return next;
+    },
+    enabled: true,
+    staleTime: 50_000,
+    gcTime: BOARD_GC_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => memoryActions,
+    refetchInterval: polling ? () => msUntilMinuteMark() : false,
+  });
+}
+
+/** Trade ideas. Same minute clock as actions, while this screen is in front. */
 export function useTradeIdeas(engaged = true) {
   const focused = useIsFocused();
   const appActive = useAppActive();
@@ -375,7 +409,7 @@ export function useZonesBoard(engaged = true) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     placeholderData: () => memoryZones,
-    refetchInterval: polling ? ZONES_POLL_MS : false,
+    refetchInterval: polling ? () => msUntilMinuteMark() : false,
   });
 }
 
@@ -396,7 +430,7 @@ export function useSymbolZones(symbol: string) {
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     placeholderData: () => memorySymbolZones.get(symbol),
-    refetchInterval: enabled ? ZONES_POLL_MS : false,
+    refetchInterval: enabled ? () => msUntilMinuteMark() : false,
   });
 }
 

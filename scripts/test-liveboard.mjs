@@ -142,11 +142,13 @@ const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx
 const chartModal = readFileSync(join(root, "components/liveboard/SymbolChartModal.tsx"), "utf8");
 const patternModal = readFileSync(join(root, "components/setups/PatternChart.tsx"), "utf8");
 ok(
-  "pick cards and rows open a full-screen slide, the same way a pattern chart does",
+  "action cards open a full-screen slide, the same way a pattern chart does",
   screen.includes("setChartSymbol") &&
+    screen.includes("<ActionBoard") &&
+    !screen.includes("<PickStrip") &&
     !screen.includes("pauseFunnelNow") &&
     !screen.includes("setScrolling") &&
-    screen.split("onOpen={openChart}").length - 1 >= 2 &&
+    screen.includes("onOpen={openChart}") &&
     chartModal.includes('animationType="slide"') &&
     chartModal.includes('presentationStyle="fullScreen"') &&
     patternModal.includes('animationType="slide"') &&
@@ -246,11 +248,13 @@ const published = marks.chartPlan(contextZones, 105, null, {
 });
 ok("published zones replace the nearest ones", published.bands.map((b) => `${b.label}:${b.bottom}-${b.top}`).join(",") === "Buy zone:70-80,Sell zone:130-140");
 ok("a null published zone is not filled in from the nearest", marks.chartPlan(contextZones, 105, null, { buy_zone: null, sell_zone: null }).bands.length === 0);
-ok("an open signal still ignores the published zones", (() => {
-  const plan = marks.chartPlan([], 168.77, marks.activeSignal([bankSignal], "BANKINDIA"), {
-    buy_zone: { top: 10, bottom: 9, mid: 9.5, members: 1 },
+ok("an open signal keeps its lines and the published zone", (() => {
+  const withEntry = { ...bankSignal, entry: 168.01 };
+  const plan = marks.chartPlan([], 168.77, marks.activeSignal([withEntry], "BANKINDIA"), {
+    buy_zone: { top: 167.9, bottom: 167.4, mid: 167.65, members: 1 },
+    sell_zone: null,
   });
-  return plan.active && plan.bands[0].label === "Buy zone" && plan.bands[0].top === 168.01 && plan.stop === 167.58;
+  return plan.active && plan.entry === 168.01 && plan.stop === 167.58 && plan.target === 169.28 && plan.bands[0].label === "Buy zone" && plan.bands[0].bottom === 167.4;
 })());
 const stretched = geo.layoutIntradayCandles(
   [
@@ -309,6 +313,48 @@ ok("active and finished filters keep the same order", (() => {
   return active === "triggered,pending" && finished === "expired,target hit";
 })());
 
+const actionsMod = await load("lib/actions.ts");
+const scheduleMod = await load("lib/schedule.ts");
+ok("actions group enter, in trade, then watch, with waiting and avoid folded", (() => {
+  const groups = actionsMod.groupActions(actionsMod.normalizeActions({
+    actions: [
+      { symbol: "zzz", side: "bearish", state: "AVOID", reason: "skip" },
+      { symbol: "aaa", side: "long", state: "WAIT", reason: "not yet" },
+      { symbol: "bbb", side: "bullish", state: "WATCH", reason: "near" },
+      { symbol: "ccc", side: "short", state: "ENTER", reason: "in the zone", plan: { entry: 10, stop: 9, target: 12, rr: 2 } },
+      { symbol: "ddd", side: "long", state: "IN_TRADE", reason: "filled" },
+    ],
+  }));
+  return groups.map((group) => `${group.state}:${group.folded}:${group.title}`).join("|") ===
+    "ENTER:false:Enter now|IN_TRADE:false:In trade|WATCH:false:Watch|WAIT:true:Waiting|AVOID:true:Avoid";
+})());
+ok("before 09:45 the board says zones are forming", actionsMod.ideasAreForming("09:44") === true && actionsMod.ideasAreForming("09:45") === false && actionsMod.ideasAreForming("14:50") === false);
+ok("the minute clock lands just after the minute", scheduleMod.msUntilMinuteMark(1_700_000_003_100) > 0 && scheduleMod.msUntilMinuteMark(1_700_000_003_100) < 60_000);
+ok("a missed idea is too fast to enter", signalsMod.signalStatusLabel("missed") === "Too fast to enter");
+ok("the summary counts only filled trades", (() => {
+  const summary = signalsMod.filledTradeSummary([
+    { status: "waiting_fill" },
+    { status: "filled" },
+    { status: "win" },
+    { status: "loss" },
+    { status: "missed" },
+  ], { count: 9, wins: 9, losses: 9 });
+  return summary.count === 3 && summary.wins === 1 && summary.losses === 1;
+})());
+ok("an older feed still uses its own summary", signalsMod.filledTradeSummary(
+  [{ status: "pending" }, { status: "expired" }],
+  { count: 7, wins: 3, losses: 1 },
+).count === 7);
+const boardSrc = readFileSync(join(root, "lib/board.ts"), "utf8");
+const pkg = readFileSync(join(root, "package.json"), "utf8");
+ok(
+  "actions, signals and zones share the minute clock, and push is not in this build",
+  boardSrc.includes('queryKey: ["live-board", "actions"]') &&
+    boardSrc.includes("msUntilMinuteMark") &&
+    !boardSrc.includes("registerPush") &&
+    !pkg.includes("expo-notifications") &&
+    !pkg.includes("expo-device"),
+);
 ok("green, red, and grey threads are all still lines", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");
   const down = funnel.lines.find((line) => line.tone === "down");

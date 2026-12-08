@@ -24,11 +24,17 @@ export interface SignalsSummary {
 export interface SignalsPayload {
   session?: string;
   through?: string;
+  updated_at?: string | null;
   summary: SignalsSummary;
   signals: TradeSignal[];
 }
 
-const ACTIVE: Record<string, number> = { triggered: 0, pending: 1 };
+const ACTIVE: Record<string, number> = {
+  filled: 0,
+  triggered: 0,
+  waiting_fill: 1,
+  pending: 1,
+};
 
 export function isSignalFinished(status: string): boolean {
   return ACTIVE[status] == null;
@@ -92,8 +98,38 @@ export function signalSideLabel(side: string): "Long" | "Short" {
 }
 
 export function signalStatusLabel(status: string): string {
-  if (!status) return "—";
-  return status.charAt(0).toUpperCase() + status.slice(1);
+  switch (status) {
+    case "waiting_fill":
+      return "Waiting fill";
+    case "filled":
+      return "Filled";
+    case "win":
+      return "Win";
+    case "loss":
+      return "Loss";
+    case "missed":
+      return "Too fast to enter";
+    case "expired":
+      return "Expired";
+    default:
+      if (!status) return "—";
+      return status.charAt(0).toUpperCase() + status.slice(1);
+  }
+}
+
+const FILLED = new Set(["filled", "win", "loss"]);
+const NEW_STATUS = new Set(["waiting_fill", "filled", "win", "loss", "missed"]);
+
+/** Once the feed uses the new statuses, the headline counts only trades that filled. */
+export function filledTradeSummary(signals: TradeSignal[], summary?: SignalsSummary | null): SignalsSummary {
+  if (!signals.some((signal) => NEW_STATUS.has(signal.status))) {
+    return summary ?? { count: signals.length, wins: 0, losses: 0 };
+  }
+  return {
+    count: signals.filter((signal) => FILLED.has(signal.status)).length,
+    wins: signals.filter((signal) => signal.status === "win").length,
+    losses: signals.filter((signal) => signal.status === "loss").length,
+  };
 }
 
 export function signalsSummaryLine(summary: SignalsSummary | null | undefined): string {
