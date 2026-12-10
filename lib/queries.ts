@@ -66,9 +66,14 @@ export const queryKeys = {
   botToken: ["bot", "token-status"] as const,
   cryptoFibSignal: (symbol: string) => ["crypto-fib-signal", symbol] as const,
   marketRegime: ["market-regime"] as const,
-  smcSetups: ["smc-setups"] as const,
-  patterns: ["patterns"] as const,
+  smcSetups: (tf: string) => ["smc-setups", tf] as const,
+  patterns: (tf: string) => ["patterns", tf] as const,
 };
+
+/** Droplet live board. SMC and patterns try this first, then the dashboard. */
+export const LIVEBOARD_BASE = "https://168-144-220-111.sslip.io";
+
+export type ScanTf = "15m" | "1h" | "1d";
 
 // ── Auth ────────────────────────────────────────────────────────────────────
 
@@ -224,28 +229,37 @@ export function useEarlyEntry(enabled = true) {
 // ── SMC long setups ─────────────────────────────────────────────────────────
 
 /**
- * Precomputed F&O buy setups. The snapshot is rebuilt on the server during
- * market hours; 5 minutes is short enough to pick up a new scan after pull-to-
- * refresh without hammering the endpoint.
+ * SMC setups for one timeframe. The droplet is tried first; a failure falls
+ * back to the dashboard's daily snapshot. Five minutes is enough to pick up
+ * the next scan on pull-to-refresh.
  */
-export function useSmcSetups() {
+async function liveboardThenDashboard<T extends object>(path: string, tf: ScanTf): Promise<T & { source: "liveboard" | "dashboard" }> {
+  try {
+    const body = await request<T>(path, { base: LIVEBOARD_BASE, params: { tf }, timeoutMs: 8_000 });
+    return { ...body, source: "liveboard" };
+  } catch {
+    const body = await request<T>(path, { timeoutMs: 30_000 });
+    return { ...body, source: "dashboard" };
+  }
+}
+
+export function useSmcSetups(tf: ScanTf = "15m") {
   return useQuery({
-    queryKey: queryKeys.smcSetups,
-    queryFn: () => request<SmcSetupsResponse>("/api/smc", { timeoutMs: 30_000 }),
+    queryKey: queryKeys.smcSetups(tf),
+    queryFn: () => liveboardThenDashboard<SmcSetupsResponse>("/api/smc", tf),
     staleTime: 5 * MINUTE,
     retry: false,
   });
 }
 
 /**
- * Precomputed geometric chart patterns. Same cadence as SMC: the server scans
- * once a day and this just reads the snapshot. A 404 (scanner not deployed yet)
- * is terminal — the screen renders an empty state instead of retrying.
+ * Chart patterns for one timeframe. Same droplet-then-dashboard path as SMC.
+ * A 404 from the dashboard (scanner not deployed there) stays terminal.
  */
-export function usePatterns() {
+export function usePatterns(tf: ScanTf = "15m") {
   return useQuery({
-    queryKey: queryKeys.patterns,
-    queryFn: () => request<PatternsResponse>("/api/patterns", { timeoutMs: 30_000 }),
+    queryKey: queryKeys.patterns(tf),
+    queryFn: () => liveboardThenDashboard<PatternsResponse>("/api/patterns", tf),
     staleTime: 5 * MINUTE,
     retry: false,
   });

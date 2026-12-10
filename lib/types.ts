@@ -960,6 +960,10 @@ export interface SmcSetup {
   pd_zone?: string | null;
   h1?: SmcH1 | null;
   chart_url: string;
+  /** long or short. Older daily snapshots are buys and omit this. */
+  side?: "long" | "short" | string;
+  /** Shorts from the droplet scan. The backtests lost on them. */
+  counter_edge?: boolean;
   first_seen: string;
   updated: string;
   closed_at: string | null;
@@ -983,6 +987,9 @@ export interface SmcSetupsResponse {
   stale?: boolean;
   cached?: boolean;
   reason?: string | null;
+  tf?: string | null;
+  /** liveboard when the droplet answered; dashboard when that call failed. */
+  source?: "liveboard" | "dashboard";
 }
 
 // ── Chart patterns (/api/patterns) ──────────────────────────────────────────
@@ -1028,4 +1035,7 @@ export interface PatternsResponse {
   filters?: Record<string, unknown> | null;
   hits: PatternHit[];
   reason?: string | null;
+  tf?: string | null;
+  /** liveboard when the droplet answered; dashboard when that call failed. */
+  source?: "liveboard" | "dashboard";
 }

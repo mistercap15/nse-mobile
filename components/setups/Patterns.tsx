@@ -18,7 +18,7 @@ import {
 } from "@/components/ui";
 import { ApiError } from "@/lib/client";
 import { DASH, MONTHS, rupees } from "@/lib/format";
-import { usePatterns } from "@/lib/queries";
+import { usePatterns, type ScanTf } from "@/lib/queries";
 import {
   Radius,
   Spacing,
@@ -322,7 +322,8 @@ export function PatternsPanel({
   onRefreshChange?: (next: PatternsRefresh | null) => void;
 }) {
   const c = useColors();
-  const { data, isLoading, isRefetching, error, refetch } = usePatterns();
+  const [tf, setTf] = useState<ScanTf>("15m");
+  const { data, isLoading, isRefetching, error, refetch } = usePatterns(tf);
   const [stage, setStage] = useState<StageFilter>("retest");
   const [side, setSide] = useState<SideFilter>("all");
   const [chartHit, setChartHit] = useState<PatternHit | null>(null);
@@ -385,7 +386,11 @@ export function PatternsPanel({
         title="Chart patterns"
         accentWord={hitCount != null ? `${hitCount} hits` : undefined}
         tone={c.accent}
-        subtitle="Neckline, target and invalidation from the daily F&O scan, ranked by quality."
+        subtitle={
+          data?.source === "dashboard"
+            ? "Neckline, target and invalidation from the daily scan. The live board was unreachable."
+            : `Neckline, target and invalidation from the ${tf === "15m" ? "15-minute" : tf === "1h" ? "1-hour" : "daily"} F&O scan, ranked by quality.`
+        }
         stats={
           data
             ? [
@@ -413,9 +418,17 @@ export function PatternsPanel({
         </Text>
       ) : null}
 
-      {data ? (
-        <FadingScrollRow background={c.bg}>
+      <FadingScrollRow background={c.bg}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm }}>
+            <Segmented<ScanTf>
+              value={tf}
+              onChange={setTf}
+              options={[
+                { value: "15m", label: "15m" },
+                { value: "1h", label: "1h" },
+                { value: "1d", label: "1D" },
+              ]}
+            />
             <Segmented<StageFilter>
               value={stage}
               onChange={setStage}
@@ -433,8 +446,7 @@ export function PatternsPanel({
               }))}
             />
           </View>
-        </FadingScrollRow>
-      ) : null}
+      </FadingScrollRow>
 
       {isLoading && !data ? (
         <SkeletonScreen />
