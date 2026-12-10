@@ -55,13 +55,13 @@ export async function signOut(): Promise<void> {
   await handleExpiry();
 }
 
-function url(path: string, params?: Record<string, unknown>): string {
+function url(path: string, params?: Record<string, unknown>, base: string = API_BASE): string {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params ?? {})) {
     if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
   }
   const query = qs.toString();
-  return `${API_BASE}${path}${query ? `?${query}` : ""}`;
+  return `${base}${path}${query ? `?${query}` : ""}`;
 }
 
 interface RequestOptions {
@@ -72,10 +72,16 @@ interface RequestOptions {
   anonymous?: boolean;
   /** Some scans (swing-low, early-entry) legitimately take a long time. */
   timeoutMs?: number;
+  /**
+   * Call a different origin. The dashboard PIN bearer is not sent, and a 401
+   * from that origin does not sign the user out.
+   */
+  base?: string;
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { params, method = "GET", body, anonymous = false, timeoutMs = 60_000 } = opts;
+  const { params, method = "GET", body, timeoutMs = 60_000, base } = opts;
+  const anonymous = opts.anonymous || Boolean(base);
 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -90,7 +96,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
   let res: Response;
   try {
-    res = await fetch(url(path, params), {
+    res = await fetch(url(path, params, base), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

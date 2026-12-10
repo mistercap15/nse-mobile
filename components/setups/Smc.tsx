@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
-import { Badge, Card, EmptyState, ErrorState, Label, Segmented, SkeletonScreen } from "@/components/ui";
-import { useSmcSetups } from "@/lib/queries";
+import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, Segmented, SkeletonScreen } from "@/components/ui";
+import { useSmcSetups, type ScanTf } from "@/lib/queries";
 import { DASH, num, pct, rupees, rupeesCompact } from "@/lib/format";
 import { Spacing, Type, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
 import { tradingViewInterval } from "@/lib/tradingview";
@@ -16,6 +16,12 @@ export type SmcRefresh = { refreshing: boolean; onRefresh: () => void };
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Filter = "ready" | "watch" | "active" | "closed" | "all";
+
+const TIMEFRAMES: { value: ScanTf; label: string }[] = [
+  { value: "15m", label: "15m" },
+  { value: "1h", label: "1h" },
+  { value: "1d", label: "1D" },
+];
 
 const CLOSED: SmcStatus[] = ["stopped", "target_hit", "invalidated"];
 
@@ -117,9 +123,10 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
               </Text>
               <Badge text={setup.status_label} color={tint} small />
               {setup.zone_type ? <Badge text={setup.zone_type} color={c.purple} small /> : null}
+              {setup.counter_edge ? <Badge text="Counter-edge" color={c.amber} small /> : null}
             </View>
             <Text numberOfLines={1} style={{ color: c.dim, fontSize: 10, marginTop: 3 }}>
-              Buy {zone}
+              {setup.side === "short" ? "Sell" : "Buy"} {zone}
               {setup.trigger != null ? `  ·  trigger ${px(setup.trigger)}` : ""}
             </Text>
           </View>
@@ -215,7 +222,8 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
 
 export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefresh | null) => void }) {
   const c = useColors();
-  const { data, isLoading, isRefetching, error, refetch } = useSmcSetups();
+  const [tf, setTf] = useState<ScanTf>("15m");
+  const { data, isLoading, isRefetching, error, refetch } = useSmcSetups(tf);
   const [filter, setFilter] = useState<Filter>("ready");
 
   useEffect(() => {
@@ -233,13 +241,16 @@ export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefr
   const counts = data?.counts;
   const generated = formatIst(data?.generated);
   const asof = data?.asof
-    ? new Date(data.asof + "T00:00:00+05:30").toLocaleDateString("en-IN", {
-        timeZone: "Asia/Kolkata",
-        day: "numeric",
-        month: "short",
-      })
+    ? data.asof.includes("T")
+      ? formatIst(data.asof)
+      : new Date(data.asof + "T00:00:00+05:30").toLocaleDateString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "numeric",
+          month: "short",
+        })
     : null;
   const stale = data?.stale ?? false;
+  const fallback = data?.source === "dashboard";
 
   return (
     <View style={{ gap: Spacing.md }}>
@@ -250,7 +261,8 @@ export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefr
               ? `Updated ${generated} · may be stale`
               : `Updated ${generated}`
             : "Waiting for the first scan"}
-          {asof ? ` · data as of ${asof} close` : ""}
+          {asof ? ` · as of ${asof}` : ""}
+          {fallback ? " · daily scan, live board unreachable" : ` · ${tf}`}
         </Text>
         {counts ? (
           <Text style={{ color: c.dim, fontSize: 11, marginTop: 4 }}>
@@ -259,18 +271,22 @@ export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefr
         ) : null}
       </View>
 
-      <Segmented<Filter>
-        scroll
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: "ready", label: "Ready" },
-          { value: "watch", label: "Watch" },
-          { value: "active", label: "Active" },
-          { value: "closed", label: "Closed" },
-          { value: "all", label: "All" },
-        ]}
-      />
+      <FadingScrollRow background={c.bg}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm }}>
+          <Segmented<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
+          <Segmented<Filter>
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "ready", label: "Ready" },
+              { value: "watch", label: "Watch" },
+              { value: "active", label: "Active" },
+              { value: "closed", label: "Closed" },
+              { value: "all", label: "All" },
+            ]}
+          />
+        </View>
+      </FadingScrollRow>
 
       {isLoading && !data ? (
         <SkeletonScreen />
