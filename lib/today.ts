@@ -1,0 +1,253 @@
+// Pure shaping for the Today screen. No clock reads beyond the timestamp the
+// caller passes, no network, no theme — the screen paints whatever this returns.
+
+const OPEN_MIN = 9 * 60 + 15;
+const CLOSE_MIN = 15 * 60 + 30;
+
+const ACTION_RANK = ["ENTER", "IN_TRADE", "CONFIRMING", "WATCH", "WAIT", "AVOID"];
+const CLOSED_SETUP = new Set(["stopped", "target_hit", "invalidated"]);
+
+export interface IstClock {
+  year: number;
+  month: number;
+  day: number;
+  /** "Mon" … "Sun", from the Asia/Kolkata calendar. */
+  weekday: string;
+  /** Minutes since midnight in IST. */
+  minutes: number;
+  /** YYYY-MM-DD in IST. */
+  ymd: string;
+}
+
+export interface BoardSessionHint {
+  market_state?: string | null;
+  mode?: string | null;
+}
+
+export interface TodayAction {
+  symbol: string;
+  state: string;
+  reason: string;
+  side: string;
+}
+
+export interface TodaySetup {
+  id: string;
+  symbol: string;
+  status: string;
+  status_label: string;
+  zone_type: string;
+  in_zone: boolean;
+  approaching?: boolean;
+  dist_atr?: number | null;
+  score?: number | null;
+}
+
+export interface PulseLabel {
+  value: string;
+  label: string;
+}
+
+/** Asia/Kolkata wall clock for `now`. Hour "24" from some Intl builds is midnight. */
+export function istClock(now = Date.now()): IstClock {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(now));
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const year = Number(get("year"));
+  const month = Number(get("month"));
+  const day = Number(get("day"));
+  let hour = Number(get("hour"));
+  const minute = Number(get("minute"));
+  if (hour === 24) hour = 0;
+  const weekday = get("weekday").replace(/\.$/, "");
+  return {
+    year,
+    month,
+    day,
+    weekday,
+    minutes: hour * 60 + minute,
+    ymd: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+  };
+}
+
+function ymdFrom(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
+  return match ? match[1] : null;
+}
+
+/**
+ * Dates the rankings calendar already marks as a market holiday. Anything that
+ * is not explicitly a holiday is left alone — a festival that is still a
+ * trading day must not close the screen.
+ */
+export function holidayDates(events: readonly Record<string, unknown>[] | null | undefined): string[] {
+  if (!events?.length) return [];
+  const out: string[] = [];
+  for (const event of events) {
+    const bits = ["title", "name", "type", "kind", "label", "event"]
+      .map((key) => (typeof event[key] === "string" ? (event[key] as string) : ""))
+      .join(" ");
+    const flagged =
+      event.holiday === true ||
+      event.isHoliday === true ||
+      /holiday|market closed|trading holiday/i.test(bits);
+    if (!flagged) continue;
+    const ymd = ymdFrom(event.date ?? event.on ?? event.day);
+    if (ymd && !out.includes(ymd)) out.push(ymd);
+  }
+  return out;
+}
+
+/** Weekday cash session, 09:15–15:30 IST, skipping dates in `holidays`. */
+export function isWeekdayCashWindow(now: number, holidays: readonly string[]): boolean {
+  const clock = istClock(now);
+  if (clock.weekday === "Sat" || clock.weekday === "Sun") return false;
+  if (holidays.includes(clock.ymd)) return false;
+  return clock.minutes >= OPEN_MIN && clock.minutes < CLOSE_MIN;
+}
+
+/**
+ * Cash session for the Today layout.
+ *
+ * The window is Mon–Fri 09:15–15:30 IST. A live board that reports the market
+ * closed inside that window is a holiday or a halt — the feed already knows,
+ * and the app does not keep its own holiday table. Replay mode is ignored so a
+ * recorded session does not flip the screen.
+ */
+export function isCashSessionOpen(
+  now: number,
+  holidays: readonly string[],
+  board?: BoardSessionHint | null,
+): boolean {
+  if (!isWeekdayCashWindow(now, holidays)) return false;
+  if (!board || board.mode === "replay" || !board.market_state) return true;
+  return board.market_state === "open" || board.market_state === "pre_open";
+}
+
+/** Most actionable rows first. Avoid is skipped while anything else exists. */
+export function topActions(rows: readonly TodayAction[], n = 3): TodayAction[] {
+  const rank = (state: string) => {
+    const i = ACTION_RANK.indexOf(state);
+    return i === -1 ? ACTION_RANK.length : i;
+  };
+  const sorted = [...rows].sort(
+    (a, b) => rank(a.state) - rank(b.state) || a.symbol.localeCompare(b.symbol),
+  );
+  const open = sorted.filter((row) => row.state !== "AVOID");
+  return (open.length ? open : sorted).slice(0, n);
+}
+
+export function isNearZone(setup: Pick<TodaySetup, "status" | "in_zone" | "approaching">): boolean {
+  if (CLOSED_SETUP.has(setup.status)) return false;
+  return setup.in_zone === true || setup.approaching === true || setup.status === "ready" || setup.status === "watch";
+}
+
+function setupRank(setup: TodaySetup): number {
+  if (setup.in_zone || setup.status === "ready") return 0;
+  if (setup.status === "triggered") return 1;
+  if (setup.approaching || setup.status === "watch") return 2;
+  return 3;
+}
+
+/** Closest actionable SMC names: in the zone, then approaching. */
+export function topNearZone(setups: readonly TodaySetup[], n = 2): TodaySetup[] {
+  return setups
+    .filter(isNearZone)
+    .sort((a, b) => {
+      const byRank = setupRank(a) - setupRank(b);
+      if (byRank !== 0) return byRank;
+      const ad = a.dist_atr == null || !Number.isFinite(a.dist_atr) ? Number.POSITIVE_INFINITY : a.dist_atr;
+      const bd = b.dist_atr == null || !Number.isFinite(b.dist_atr) ? Number.POSITIVE_INFINITY : b.dist_atr;
+      if (ad !== bd) return ad - bd;
+      const as = a.score == null || !Number.isFinite(a.score) ? -Infinity : a.score;
+      const bs = b.score == null || !Number.isFinite(b.score) ? -Infinity : b.score;
+      if (as !== bs) return bs - as;
+      return a.symbol.localeCompare(b.symbol);
+    })
+    .slice(0, n);
+}
+
+export function retestCount(hits: readonly { stage?: string | null }[] | null | undefined): number {
+  return (hits ?? []).filter((hit) => String(hit.stage ?? "").toLowerCase() === "retest").length;
+}
+
+export function liveSignalPulse(active: number): PulseLabel {
+  const n = Number.isFinite(active) ? Math.max(0, Math.round(active)) : 0;
+  return { value: String(n), label: n === 1 ? "Live signal" : "Live signals" };
+}
+
+/** Wins minus losses for the session that just closed. */
+export function sessionNetPulse(wins: number, losses: number): PulseLabel & { net: number } {
+  const w = Number.isFinite(wins) ? wins : 0;
+  const l = Number.isFinite(losses) ? losses : 0;
+  const net = w - l;
+  const sign = net > 0 ? "+" : "";
+  return { value: `${sign}${net}`, label: "Session net", net };
+}
+
+export function zonePulse(count: number): PulseLabel {
+  const n = Number.isFinite(count) ? Math.max(0, Math.round(count)) : 0;
+  return { value: String(n), label: "Near a zone" };
+}
+
+export function expiryPulse(daysAway: number | null | undefined): PulseLabel {
+  if (daysAway == null || !Number.isFinite(daysAway)) return { value: "—", label: "To expiry" };
+  const days = Math.max(0, Math.round(daysAway));
+  if (days === 0) return { value: "0", label: "Expiry today" };
+  return { value: String(days), label: days === 1 ? "Day to expiry" : "Days to expiry" };
+}
+
+export function expiryLine(daysAway: number | null | undefined, date?: string | null): string {
+  if (daysAway == null || !Number.isFinite(daysAway)) return "Expiry date unavailable";
+  const days = Math.max(0, Math.round(daysAway));
+  const when = date ? ` · ${date}` : "";
+  if (days === 0) return `Expiry today${when}`;
+  const noun = days === 1 ? "day" : "days";
+  return `Expiry in ${days} ${noun}${when}`;
+}
+
+function firstSentence(text: string | null | undefined): string {
+  const clean = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const end = clean.search(/[.!?](\s|$)/);
+  const sentence = end === -1 ? clean : clean.slice(0, end + 1);
+  if (sentence.length <= 140) return sentence;
+  return `${sentence.slice(0, 137).trimEnd()}…`;
+}
+
+/** One calm line under the dial. The server's sentence when it sent one. */
+export function moodSummary(mood: {
+  regime_label?: string | null;
+  historical_context?: string | null;
+  error?: string | null;
+  pct_off_high?: number | null;
+  window_sessions?: number | null;
+} | null | undefined): string {
+  if (!mood || !mood.regime_label || mood.regime_label === "Unknown") {
+    const err = mood?.error?.replace(/\s+/g, " ").trim();
+    return err || "Waiting on the Nifty's place against its high.";
+  }
+  const sentence = firstSentence(mood.historical_context);
+  if (sentence) return sentence;
+  if (mood.pct_off_high != null && Number.isFinite(mood.pct_off_high)) {
+    const sessions = mood.window_sessions && mood.window_sessions > 0 ? mood.window_sessions : 252;
+    return `${mood.pct_off_high.toFixed(1)}% below its ${sessions}-session high.`;
+  }
+  return "Nifty's distance from its trailing high.";
+}
+
+/** 0–1 fill for the paper-test bar. */
+export function paperFraction(fills: number, target: number): number {
+  if (!Number.isFinite(fills) || !Number.isFinite(target) || target <= 0) return 0;
+  return Math.max(0, Math.min(1, fills / target));
+}
