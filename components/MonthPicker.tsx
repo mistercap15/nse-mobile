@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { FadingScrollRow } from "@/components/ui";
 import { Radius, Spacing, useColors } from "@/lib/theme";
 import { MONTHS, currentMonthIST } from "@/lib/format";
 
@@ -16,11 +17,8 @@ export function MonthPicker({
   const now = currentMonthIST();
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
-    >
+    <FadingScrollRow background={c.bg}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2, paddingRight: Spacing.md }}>
       {MONTHS.map((m, i) => {
         const month = i + 1;
         const active = month === value;
@@ -55,7 +53,7 @@ export function MonthPicker({
           </Pressable>
         );
       })}
-      <View style={{ width: Spacing.md }} />
-    </ScrollView>
+      </View>
+    </FadingScrollRow>
   );
 }

@@ -318,11 +318,14 @@ function Disclaimer() {
 
 export function PatternsPanel({
   onRefreshChange,
+  timeframe,
 }: {
   onRefreshChange?: (next: PatternsRefresh | null) => void;
+  timeframe?: ScanTf;
 }) {
   const c = useColors();
-  const [tf, setTf] = useState<ScanTf>("15m");
+  const [localTf, setLocalTf] = useState<ScanTf>("15m");
+  const tf = timeframe ?? localTf;
   const { data, isLoading, isRefetching, error, refetch } = usePatterns(tf);
   const [stage, setStage] = useState<StageFilter>("retest");
   const [side, setSide] = useState<SideFilter>("all");
@@ -420,15 +423,17 @@ export function PatternsPanel({
 
       <FadingScrollRow background={c.bg}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm }}>
-            <Segmented<ScanTf>
-              value={tf}
-              onChange={setTf}
-              options={[
-                { value: "15m", label: "15m" },
-                { value: "1h", label: "1h" },
-                { value: "1d", label: "1D" },
-              ]}
-            />
+            {timeframe == null ? (
+              <Segmented<ScanTf>
+                value={tf}
+                onChange={setLocalTf}
+                options={[
+                  { value: "15m", label: "15m" },
+                  { value: "1h", label: "1h" },
+                  { value: "1d", label: "1D" },
+                ]}
+              />
+            ) : null}
             <Segmented<StageFilter>
               value={stage}
               onChange={setStage}

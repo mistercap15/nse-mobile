@@ -1,12 +1,13 @@
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueries } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Card, EmptyState, Label, SectionHeader, SkeletonCard, useFillCount } from "@/components/ui";
 import { request } from "@/lib/client";
 import { queryKeys } from "@/lib/queries";
 import { MONTH_FULL, currentMonthIST, pct } from "@/lib/format";
-import { Radius, Spacing, deltaColor, signalColor, useColors } from "@/lib/theme";
+import { Radius, Spacing, TAB_BAR_CLEARANCE, deltaColor, signalColor, useColors } from "@/lib/theme";
 import type { RankingsResponse } from "@/lib/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -17,8 +18,9 @@ import type { RankingsResponse } from "@/lib/types";
 
 const TOP = 5;
 
-export default function CalendarScreen() {
+export default function CalendarScreen({ embedded = false }: { embedded?: boolean }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const now = currentMonthIST();
   // Fill the viewport rather than stopping after a fixed few.
@@ -41,8 +43,8 @@ export default function CalendarScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Twelve months of seasonal edge</Label>
       <Text style={{ color: c.dim, fontSize: 11, marginTop: 6, lineHeight: 16 }}>

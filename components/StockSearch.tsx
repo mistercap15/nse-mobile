@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Radius, Spacing, useColors } from "@/lib/theme";
 import { useAppStore } from "@/lib/store";
 import { useUniverse } from "@/lib/queries";
 import { num } from "@/lib/format";
-import { Label } from "./ui";
+import { FadingScrollRow, Label } from "./ui";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Symbol search over the whole F&O universe.
@@ -118,7 +118,7 @@ export function StockSearch({ onSelect }: { onSelect: (symbol: string) => void }
       {!q && recent.length ? (
         <View style={{ marginTop: Spacing.md }}>
           <Label>Recent</Label>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <FadingScrollRow background={c.bg}>
             <View style={{ flexDirection: "row", gap: 6, marginTop: Spacing.sm }}>
               {recent.map((s) => (
                 <Pressable
@@ -137,7 +137,7 @@ export function StockSearch({ onSelect }: { onSelect: (symbol: string) => void }
                 </Pressable>
               ))}
             </View>
-          </ScrollView>
+          </FadingScrollRow>
         </View>
       ) : null}
     </View>

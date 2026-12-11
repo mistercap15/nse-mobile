@@ -16,9 +16,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** Compact paper-test record. Hidden when the server has not published one. */
-export function PaperScorecard({ payload }: { payload: PaperTestPayload | null | undefined }) {
+export function PaperScorecard({
+  payload,
+  startOpen = false,
+}: {
+  payload: PaperTestPayload | null | undefined;
+  startOpen?: boolean;
+}) {
   const c = useColors();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   if (!payload) return null;
   const totals = payload.totals;
   const rate = paperWinRatePct(totals.win_rate);

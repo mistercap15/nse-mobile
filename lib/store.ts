@@ -20,8 +20,8 @@ export interface SizingInputs {
 }
 
 /**
- * "system" follows the device appearance and is the default. Toggling from the
- * header commits to an explicit light/dark; About offers the way back.
+ * "system" follows the device appearance and is the default. Settings can pin
+ * light or dark, or return to the device.
  */
 export type ThemeMode = "system" | "light" | "dark";
 

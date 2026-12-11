@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import {
   Badge,
@@ -7,6 +7,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  FadingScrollRow,
   KV,
   Label,
   SectionHeader,
@@ -261,7 +262,7 @@ export function SwingLowPanel() {
 
           {/* Filters */}
           <View style={{ marginTop: Spacing.md, gap: Spacing.sm }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <FadingScrollRow background={c.bg}>
               <View style={{ flexDirection: "row", gap: 6 }}>
                 {sectors.map((s) => (
                   <Pressable
@@ -280,7 +281,7 @@ export function SwingLowPanel() {
                   </Pressable>
                 ))}
               </View>
-            </ScrollView>
+            </FadingScrollRow>
 
             <View style={{ flexDirection: "row", gap: Spacing.sm, alignItems: "center" }}>
               <FilterStepper label="Min R:R" value={minRR} step={0.5} onChange={setMinRR} suffix="×" />

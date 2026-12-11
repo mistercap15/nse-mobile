@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import { Hero } from "@/components/Hero";
+import { MonthPicker } from "@/components/MonthPicker";
 import {
   Badge,
   Button,
@@ -458,7 +459,7 @@ function Level({
 export function PlaybookPanel() {
   const c = useColors();
   const isDark = useIsDark();
-  const month = currentMonthIST();
+  const [month, setMonth] = useState(currentMonthIST);
   const sizing = useAppStore((s) => s.sizing);
   const upstox = useUpstoxStatus();
   const [started, setStarted] = useState(false);
@@ -472,6 +473,11 @@ export function PlaybookPanel() {
     <View>
       <ConnectionBanner />
 
+      <Label>Month</Label>
+      <View style={{ height: Spacing.sm }} />
+      <MonthPicker value={month} onChange={setMonth} />
+
+      <View style={{ height: Spacing.md }} />
       <Hero
         eyebrow={`Playbook · ${MONTH_FULL[month - 1]}`}
         title="Top conviction"
@@ -498,7 +504,7 @@ export function PlaybookPanel() {
           />
           <Text style={{ color: c.dim, fontSize: 11, marginTop: Spacing.sm, lineHeight: 16 }}>
             {upstox.data?.connected
-              ? "Scores this month's seasonal candidates against their charts and timing, then sizes the best few to your capital. Takes a minute the first time each day."
+              ? `Scores ${MONTH_FULL[month - 1]}'s seasonal candidates against their charts and timing, then sizes the best few to your capital. Takes a minute the first time each day.`
               : "Needs Upstox — conviction depends on live prices for the levels, the floor and the entry timing."}
           </Text>
         </View>
@@ -587,7 +593,7 @@ export function PlaybookPanel() {
             <EmptyState
               emoji="🪙"
               title="Nothing cleared the bar"
-              hint={`Of ${data.considered ?? 0} candidates, none passed every gate this month. That is a legitimate answer — sitting out is a position.`}
+              hint={`Of ${data.considered ?? 0} candidates, none passed every gate for ${MONTH_FULL[month - 1]}. That is a legitimate answer — sitting out is a position.`}
             />
           ) : null}
 
