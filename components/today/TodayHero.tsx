@@ -4,16 +4,17 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { MoodArc } from "@/components/today/MoodArc";
 import { num, pct } from "@/lib/format";
+import { heroMoodWash, type HeroFact } from "@/lib/today";
 import { DarkColors, Radius, Spacing, Type, deltaColor } from "@/lib/theme";
 
-// The Today centerpiece. Always AMOLED black, with a #292177 bloom, so the
-// dial reads the same in either theme.
+// The Today centerpiece. The ground stays black so the tiles and the readout
+// keep their contrast; the wash and the bloom take their colour from the
+// regime the server named. Unknown and the loading state stay on the brand
+// purple. Tab and pill fills elsewhere are untouched.
 //
 // Nifty and Bank Nifty are a single live print from the board (ltp and
 // change). No hook in the app returns intraday index candles, so these tiles
 // stay price and percent — a two-point line would only look like a chart.
-
-const GLOW = DarkColors.brand;
 
 export interface IndexTile {
   name: string;
@@ -53,7 +54,7 @@ export function TodayHero({
   moodPending,
   indices,
   indicesPending,
-  minHeight,
+  facts,
 }: {
   open: boolean;
   label: string;
@@ -62,65 +63,83 @@ export function TodayHero({
   moodPending: boolean;
   indices: IndexTile[];
   indicesPending: boolean;
-  /** Keeps the dial and the index tiles as the first screen, with air between them. */
-  minHeight?: number;
+  /** Real regime / board context. Empty while nothing has arrived. */
+  facts: HeroFact[];
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const eyebrow = open ? "Market mood" : "Mood at close";
+  const wash = heroMoodWash(moodPending ? "Unknown" : label);
+  const glowId = `todayGlow-${label.replace(/\s+/g, "-")}`;
 
   return (
-    <View style={styles.shadow}>
+    <View style={[styles.shadow, { shadowColor: wash.glow }]}>
       <View
-        style={styles.clip}
+        style={[styles.clip, { borderColor: wash.border }]}
         onLayout={(e) => {
           const { width, height } = e.nativeEvent.layout;
           setBox((prev) => (prev.w === width && prev.h === height ? prev : { w: width, h: height }));
         }}
       >
-        {box.w > 0 ? (
-          <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Defs>
-              <RadialGradient
-                id="todayGlow"
-                cx={box.w * 0.5}
-                cy={box.h * 0.18}
-                rx={box.w * 0.78}
-                ry={box.h * 0.48}
-                fx={box.w * 0.5}
-                fy={box.h * 0.08}
-              >
-                <Stop offset="0" stopColor={GLOW} stopOpacity="0.95" />
-                <Stop offset="0.55" stopColor={GLOW} stopOpacity="0.38" />
-                <Stop offset="1" stopColor={GLOW} stopOpacity="0" />
-              </RadialGradient>
-            </Defs>
-            <Rect x="0" y="0" width={box.w} height={box.h} fill="url(#todayGlow)" />
-          </Svg>
-        ) : null}
         <LinearGradient
-          colors={["rgba(41,33,119,0.55)", "rgba(41,33,119,0)"]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 0.72 }}
+          colors={[wash.top, wash.mid, "rgba(0,0,0,0)"]}
+          locations={[0, 0.42, 1]}
+          start={{ x: 0.05, y: 0 }}
+          end={{ x: 0.95, y: 1 }}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
+        {box.w > 0 ? (
+          <Svg key={glowId} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+              <RadialGradient
+                id={glowId}
+                cx={box.w * 0.5}
+                cy={box.h * 0.04}
+                rx={box.w * 0.9}
+                ry={box.h * 0.62}
+                fx={box.w * 0.5}
+                fy={0}
+              >
+                <Stop offset="0" stopColor={wash.glow} stopOpacity="0.5" />
+                <Stop offset="0.48" stopColor={wash.glow} stopOpacity="0.16" />
+                <Stop offset="1" stopColor={wash.glow} stopOpacity="0" />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width={box.w} height={box.h} fill={`url(#${glowId})`} />
+          </Svg>
+        ) : null}
 
-        <View style={[styles.body, minHeight ? { minHeight } : null]}>
-          <View>
-            <Text style={styles.eyebrow}>{eyebrow}</Text>
-            {moodPending ? (
-              <View style={{ height: 148, justifyContent: "flex-end", gap: 10, paddingBottom: 12 }}>
-                <View style={[styles.skel, { width: "46%", height: 22, alignSelf: "center" }]} />
-                <View style={[styles.skel, { width: "28%", alignSelf: "center" }]} />
-              </View>
-            ) : (
-              <MoodArc pctOffHigh={pctOffHigh} label={label} />
-            )}
-            <Text style={styles.summary} numberOfLines={2}>
-              {summary}
-            </Text>
-          </View>
-
+        <View style={styles.body}>
+          <Text style={styles.eyebrow}>{eyebrow}</Text>
+          {moodPending ? (
+            <View style={{ height: 148, justifyContent: "flex-end", gap: 10, paddingBottom: 12 }}>
+              <View style={[styles.skel, { width: "46%", height: 22, alignSelf: "center" }]} />
+              <View style={[styles.skel, { width: "28%", alignSelf: "center" }]} />
+            </View>
+          ) : (
+            <MoodArc pctOffHigh={pctOffHigh} label={label} />
+          )}
+          <Text style={styles.summary} numberOfLines={2}>
+            {summary}
+          </Text>
+          {facts.length ? (
+            <View style={styles.facts}>
+              {facts.map((fact) => (
+                <View
+                  key={fact.label}
+                  style={styles.fact}
+                  accessibilityLabel={`${fact.label} ${fact.value}`}
+                >
+                  <Text style={styles.factLabel} numberOfLines={1}>
+                    {fact.label}
+                  </Text>
+                  <Text style={styles.factValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
+                    {fact.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
           <View style={styles.tiles}>
             {indicesPending
               ? (
@@ -141,7 +160,6 @@ const styles = StyleSheet.create({
   shadow: {
     borderRadius: 28,
     backgroundColor: "#000000",
-    shadowColor: GLOW,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.55,
     shadowRadius: 24,
@@ -152,13 +170,11 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#000000",
     borderWidth: 1,
-    borderColor: "rgba(41,33,119,0.72)",
   },
   body: {
     paddingTop: Spacing.lg,
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.lg,
-    justifyContent: "space-between",
   },
   eyebrow: {
     color: DarkColors.dim,
@@ -177,10 +193,38 @@ const styles = StyleSheet.create({
     marginTop: 4,
     minHeight: 36,
   },
+  facts: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    marginTop: 12,
+  },
+  fact: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: "rgba(0,0,0,0.28)",
+    borderRadius: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    alignItems: "center",
+  },
+  factLabel: {
+    color: DarkColors.dim,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+  },
+  factValue: {
+    color: DarkColors.text,
+    fontSize: 12,
+    fontWeight: "800",
+    marginTop: 2,
+    ...Type.numeric,
+  },
   tiles: {
     flexDirection: "row",
     gap: Spacing.sm,
-    marginTop: Spacing.lg,
+    marginTop: 16,
   },
   tile: {
     flex: 1,

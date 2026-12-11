@@ -75,10 +75,19 @@ export function gaugePosition(pctOffHigh: number | null | undefined): number {
   return 0;
 }
 
-/** Point on the dial at arc position t (0 = left, 1 = right). */
+/** Point on the dial at arc position t (0 = left, 1 = right).
+ *  Screen y grows downward, so the upper semicircle is y <= cy. */
 function at(cx: number, cy: number, r: number, t: number): [number, number] {
+  "worklet";
   const theta = Math.PI * (1 - t);
   return [cx + r * Math.cos(theta), cy - r * Math.sin(theta)];
+}
+
+/** Centre of the Today hero's indicator. Same point as the dial arc, so the
+ *  dot cannot leave the stroke or drop below the hub. */
+export function indicatorDot(cx: number, cy: number, r: number, t: number): [number, number] {
+  "worklet";
+  return at(cx, cy, r, t);
 }
 
 /** Arc path between two positions. Every band is 45°, so large-arc is always 0;
