@@ -34,6 +34,7 @@ export default function SetupsScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
         refreshControl={

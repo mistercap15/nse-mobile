@@ -25,7 +25,8 @@ import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 // Crossing a tab selects that screen immediately, so the bar scrubs rather
 // than waiting for the finger to lift. A tap still springs the lens across.
 //
-// The lens is the selection: a blue glass drop around the icon and its name.
+// The lens is the selection: a solid #292177 pill around the icon and its name,
+// with white type so the brand fill stays readable on the dark bar.
 // The drop is inset from the capsule so the label has air, and the capsule
 // has no extra line along its top edge.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -311,8 +312,8 @@ export function TabBar({
   // One quiet edge around the whole capsule. A brighter stroke only on the
   // top reads as a white line, which this bar does not have.
   const border = isDark ? "rgba(255,255,255,0.14)" : "rgba(26,26,26,0.08)";
-  const lens = isDark ? "rgba(77,159,255,0.22)" : "rgba(29,111,232,0.14)";
-  const lensEdge = isDark ? "rgba(77,159,255,0.32)" : "rgba(29,111,232,0.22)";
+  const lens = c.brand;
+  const lensEdge = "rgba(255,255,255,0.28)";
 
   return (
     <View
@@ -356,7 +357,7 @@ export function TabBar({
                   label={meta.label}
                   icon={selected ? meta.active : meta.inactive}
                   selected={selected}
-                  color={selected ? c.accent : c.dim}
+                  color={selected ? c.onBrand : c.dim}
                   progress={progress}
                   onActivate={activate}
                 />

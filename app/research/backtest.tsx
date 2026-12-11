@@ -7,6 +7,7 @@ import {
   Card,
   ErrorState,
   KV,
+  FadingScrollRow,
   Label,
   SectionHeader,
   Segmented,
@@ -69,25 +70,29 @@ export default function BacktestScreen({ embedded = false }: { embedded?: boolea
 
         <View>
           <Label style={{ fontSize: 10 }}>Top N per month</Label>
-          <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
-            {TOP_N.map((n) => (
-              <Chip key={n} label={String(n)} active={topN === n} onPress={() => setTopN(n)} />
-            ))}
-          </View>
+          <FadingScrollRow background={c.bg}>
+            <View style={{ flexDirection: "row", gap: 6, marginTop: 6, paddingRight: Spacing.sm }}>
+              {TOP_N.map((n) => (
+                <Chip key={n} label={String(n)} active={topN === n} onPress={() => setTopN(n)} />
+              ))}
+            </View>
+          </FadingScrollRow>
         </View>
 
         <View>
           <Label style={{ fontSize: 10 }}>Start year</Label>
-          <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
-            {START_YEARS.map((y) => (
-              <Chip
-                key={y}
-                label={String(y)}
-                active={startYear === y}
-                onPress={() => setStartYear(y)}
-              />
-            ))}
-          </View>
+          <FadingScrollRow background={c.bg}>
+            <View style={{ flexDirection: "row", gap: 6, marginTop: 6, paddingRight: Spacing.sm }}>
+              {START_YEARS.map((y) => (
+                <Chip
+                  key={y}
+                  label={String(y)}
+                  active={startYear === y}
+                  onPress={() => setStartYear(y)}
+                />
+              ))}
+            </View>
+          </FadingScrollRow>
         </View>
       </View>
 
@@ -258,11 +263,11 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
         paddingHorizontal: 13,
         borderRadius: Radius.sm,
         borderWidth: 1,
-        borderColor: active ? c.accent : c.border,
-        backgroundColor: active ? c.accentBg : c.card,
+        borderColor: active ? c.brand : c.border,
+        backgroundColor: active ? c.brand : c.card,
       }}
     >
-      <Text style={{ color: active ? c.accent : c.soft, fontSize: 11, fontWeight: "600" }}>
+      <Text style={{ color: active ? c.onBrand : c.soft, fontSize: 11, fontWeight: active ? "700" : "600" }}>
         {label}
       </Text>
     </Pressable>
