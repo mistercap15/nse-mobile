@@ -227,6 +227,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, paddingBottom: TAB_BAR_CLEARANCE }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />}
       >

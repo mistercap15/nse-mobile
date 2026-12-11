@@ -94,6 +94,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
         keyboardShouldPersistTaps="handled"
       >

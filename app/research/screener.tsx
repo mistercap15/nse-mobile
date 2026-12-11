@@ -154,19 +154,22 @@ function ChipRow({
   value: number;
   onChange: (v: number) => void;
 }) {
+  const c = useColors();
   return (
     <View>
       <Label style={{ fontSize: 10 }}>{label}</Label>
-      <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
-        {options.map((o) => (
-          <Chip
-            key={o.value}
-            label={o.label}
-            active={value === o.value}
-            onPress={() => onChange(o.value)}
-          />
-        ))}
-      </View>
+      <FadingScrollRow background={c.bg}>
+        <View style={{ flexDirection: "row", gap: 6, marginTop: 6, paddingRight: Spacing.sm }}>
+          {options.map((o) => (
+            <Chip
+              key={o.value}
+              label={o.label}
+              active={value === o.value}
+              onPress={() => onChange(o.value)}
+            />
+          ))}
+        </View>
+      </FadingScrollRow>
     </View>
   );
 }
@@ -181,11 +184,11 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
         paddingHorizontal: 11,
         borderRadius: Radius.sm,
         borderWidth: 1,
-        borderColor: active ? c.accent : c.border,
-        backgroundColor: active ? c.accentBg : c.card,
+        borderColor: active ? c.brand : c.border,
+        backgroundColor: active ? c.brand : c.card,
       }}
     >
-      <Text style={{ color: active ? c.accent : c.soft, fontSize: 11, fontWeight: "600" }}>
+      <Text style={{ color: active ? c.onBrand : c.soft, fontSize: 11, fontWeight: active ? "700" : "600" }}>
         {label}
       </Text>
     </Pressable>

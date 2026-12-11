@@ -251,6 +251,7 @@ export function SwingLowPanel() {
 
           <View style={{ marginTop: Spacing.md }}>
             <Segmented<Bucket>
+              scroll
               value={bucket}
               onChange={setBucket}
               options={[
@@ -273,11 +274,11 @@ export function SwingLowPanel() {
                       paddingHorizontal: 11,
                       borderRadius: Radius.sm,
                       borderWidth: 1,
-                      borderColor: sector === s ? c.accent : c.border,
-                      backgroundColor: sector === s ? c.accentBg : c.card,
+                      borderColor: sector === s ? c.brand : c.border,
+                      backgroundColor: sector === s ? c.brand : c.card,
                     }}
                   >
-                    <Text style={{ color: sector === s ? c.accent : c.soft, fontSize: 11 }}>{s}</Text>
+                    <Text style={{ color: sector === s ? c.onBrand : c.soft, fontSize: 11, fontWeight: sector === s ? "700" : "600" }}>{s}</Text>
                   </Pressable>
                 ))}
               </View>

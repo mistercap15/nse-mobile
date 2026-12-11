@@ -34,6 +34,10 @@ export const DarkColors = {
   red:     "#F87171", // 248 113 113
   amber:   "#FCD34D", // 252 211 77
   purple:  "#8B5CF6", // 139 92 246
+  // The geometric bull's ground. A fill only: #292177 on black is about 1.6:1,
+  // so it is never body text. White on this fill is the readable pairing.
+  brand:   "#292177",
+  onBrand: "#FFFFFF",
 
   // Tinted fills for badges / banners.
   greenBg:  "rgba(34,197,94,0.12)",
@@ -57,6 +61,9 @@ export const LightColors: typeof DarkColors = {
   red:     "#DC2626", // 220 38 38
   amber:   "#B45309", // 180 83 9
   purple:  "#6D28D9", // 109 40 217
+  // Same fill in both themes. Light text sits on it; the fill never becomes text.
+  brand:   "#292177",
+  onBrand: "#FFFFFF",
 
   greenBg:  "rgba(21,128,61,0.10)",
   redBg:    "rgba(220,38,38,0.10)",

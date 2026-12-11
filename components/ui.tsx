@@ -307,7 +307,6 @@ export function Button({
   const isDark = useIsDark();
   const tint = variant === "danger" ? c.red : c.accent;
   const solid = variant === "primary";
-  const onSolid = isDark ? "#08101F" : "#FFFFFF";
 
   return (
     <Pressable
@@ -329,21 +328,17 @@ export function Button({
       ]}
     >
       {solid ? (
-        // Only "primary" is solid, so this is always the accent→purple ramp.
-        // Destructive actions stay outlined on purpose: a big filled red button
-        // invites the tap it is trying to make you think about.
-        <LinearGradient
-          colors={[tint, c.purple]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+        // Primary is a flat brand fill with white type. The brand purple is too
+        // dark to read as text on black, so it only ever appears as this fill.
+        // Destructive actions stay outlined: a big filled red button invites
+        // the tap it is trying to make you think about.
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.brand }]} />
       ) : (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: tintGradient(tint, isDark)[0] }]} />
       )}
       <View style={styles.buttonInner}>
-        {loading ? <ActivityIndicator size="small" color={solid ? onSolid : tint} /> : null}
-        <Text style={{ color: solid ? onSolid : tint, fontWeight: "800", fontSize: 13, letterSpacing: 0.2 }}>
+        {loading ? <ActivityIndicator size="small" color={solid ? c.onBrand : tint} /> : null}
+        <Text style={{ color: solid ? c.onBrand : tint, fontWeight: "800", fontSize: 13, letterSpacing: 0.2 }}>
           {label}
         </Text>
       </View>
@@ -376,12 +371,12 @@ export function Segmented<T extends string>({
               paddingVertical: 8,
               paddingHorizontal: 15,
               borderRadius: Radius.full,
-              backgroundColor: active ? c.accent : "transparent",
+              backgroundColor: active ? c.brand : "transparent",
             }}
           >
             <Text
               style={{
-                color: active ? c.bg : c.soft,
+                color: active ? c.onBrand : c.soft,
                 fontSize: 12,
                 fontWeight: active ? "800" : "600",
               }}

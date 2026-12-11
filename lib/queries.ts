@@ -8,15 +8,10 @@ import type {
   PlaybookResponse,
   BacktestResponse,
   CandlesResponse,
-  BotSyncResponse,
-  BotTokenStatus,
-  CryptoFibResponse,
   EarlyEntryResponse,
-  BotStatusResponse,
   MarketRegimeResponse,
   SmcSetupsResponse,
   PatternsResponse,
-  FibSignalResponse,
   EntryPricesResponse,
   QuotesResponse,
   RankingsResponse,
@@ -57,14 +52,6 @@ export const queryKeys = {
     ["levels", symbols.join(","), month ?? null, strategy, lots] as const,
   backtest: (params: Record<string, unknown>) => ["backtest", params] as const,
   strategies: ["strategies"] as const,
-  fibSignal: (underlying: string) => ["fib-signal", underlying] as const,
-
-  fib5mSignal: (underlying: string) => ["fib5m-signal", underlying] as const,
-
-
-  botStatus: () => ["bot-status"] as const,
-  botToken: ["bot", "token-status"] as const,
-  cryptoFibSignal: (symbol: string) => ["crypto-fib-signal", symbol] as const,
   marketRegime: ["market-regime"] as const,
   smcSetups: (tf: string) => ["smc-setups", tf] as const,
   patterns: (tf: string) => ["patterns", tf] as const,
@@ -387,148 +374,6 @@ export function useStrategies(enabled = true) {
 
 export type QueryOpts<T> = Omit<UseQueryOptions<T>, "queryKey" | "queryFn">;
 
-// ── Fib Bot ─────────────────────────────────────────────────────────────────
-
-/**
- * Live Fibonacci signal for the front-month Nifty future.
- *
- * Polls while mounted because the underlying data is an hourly bar — a new one
- * can only appear once an hour, so a minute's interval is already generous and
- * anything faster would just burn battery. `staleTime` is deliberately short:
- * unlike the seasonality endpoints this answer really does change intraday.
- *
- * Never throws on a disconnected Upstox — the route answers 200 with
- * `tokenValid: false` and a reason, which the screen renders as a Connect
- * prompt rather than an error.
- */
-export function useFibSignal(underlying = "NIFTY", enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.fibSignal(underlying),
-    queryFn: () =>
-      request<FibSignalResponse>("/api/fib/signal", {
-        params: { underlying },
-        timeoutMs: 60_000,
-      }),
-    enabled,
-    retry: false,
-    staleTime: MINUTE,
-    refetchInterval: MINUTE,
-  });
-}
-
-/**
- * Push the order-capable Upstox token to the bot droplet.
- *
- * A mutation, not a query: it has a side effect on another machine and must only
- * ever run when the button is pressed. The backend verifies the token belongs to
- * the trading account before it forwards anything, and answers with a plain
- * `synced` flag — the token itself is never in the response, so nothing here
- * ever holds it.
- *
- * Invalidates the Upstox status afterwards because a failed sync often means the
- * login lapsed, and the screen decides which button to show from that.
- */
-/**
- * Does the droplet hold a live token? Asked of the droplet via the backend, so
- * the app and the web show the same answer — syncing from the dashboard is
- * reflected here without the app having logged in at all.
- */
-
-/**
- * Live swing-Fib signal on a Delta perpetual. Same shape as useFibSignal because
- * it is the same engine — the screens differ only in what they say about the
- * instrument.
- *
- * Crypto trades 24/7, so this keeps polling at all hours rather than idling
- * outside a session.
- */
-/**
- * Live swing-Fib signal on 5-minute Nifty futures bars.
- *
- * Same engine and same response shape as useFibSignal — only the candle feed
- * differs — so the screen can reuse FibSignalResponse verbatim.
- *
- * Polls faster than the hourly hook because a 5-minute bar closes twelve times
- * an hour; a one-minute refresh on an hourly signal is generous, on this one it
- * is the minimum that keeps up.
- */
-/**
- * What the bots on the droplet actually believe — holding, armed, paused,
- * halted, and who owns the contract claim.
- *
- * Never throws: /api/bot/status always answers 200 with `reachable` and a
- * reason, so a droplet that is rebooting shows as "cannot reach the bots"
- * rather than an error state. retry is off for the same reason — a failure
- * here is information, not something to paper over.
- */
-export function useBotStatus(enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.botStatus(),
-    queryFn: () => request<BotStatusResponse>("/api/bot/status", { timeoutMs: 20_000 }),
-    enabled,
-    retry: false,
-    staleTime: 20_000,
-    refetchInterval: 30_000,
-  });
-}
-
-
-export function useFib5mSignal(underlying = "NIFTY", enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.fib5mSignal(underlying),
-    queryFn: () =>
-      request<FibSignalResponse>("/api/fib-5m/signal", {
-        params: { underlying },
-        timeoutMs: 60_000,
-      }),
-    enabled,
-    retry: false,
-    staleTime: 30_000,
-    refetchInterval: 30_000,
-  });
-}
-
-
-export function useCryptoFibSignal(symbol = "ETH", enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.cryptoFibSignal(symbol),
-    queryFn: () =>
-      request<CryptoFibResponse>("/api/crypto-fib/signal", {
-        params: { symbol },
-        timeoutMs: 60_000,
-      }),
-    enabled,
-    retry: false,
-    staleTime: MINUTE,
-    refetchInterval: MINUTE,
-  });
-}
-
-export function useBotTokenStatus(enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.botToken,
-    queryFn: () => request<BotTokenStatus>("/api/bot/sync", { timeoutMs: 20_000 }),
-    enabled,
-    retry: false,
-    staleTime: 2 * MINUTE,
-  });
-}
-
-export function useBotSync() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      request<BotSyncResponse>("/api/bot/sync", { method: "POST", timeoutMs: 30_000 }),
-    // A 4xx here is a real answer ("wrong account", "no login"), not a transport
-    // failure, so it arrives as ApiError with the body attached rather than
-    // throwing away the reason.
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.upstoxStatus });
-      qc.invalidateQueries({ queryKey: queryKeys.botToken });
-    },
-  });
-}
-
 // ── Market Mood ─────────────────────────────────────────────────────────────
 
 /**
@@ -537,9 +382,9 @@ export function useBotSync() {
  * ranking order on either client.
  *
  * Never throws: /api/market-regime answers 200 even when Upstox is unreachable,
- * carrying regime_label "Unknown" plus an `error` string. retry is off for the
- * same reason as useBotStatus — a failure here is information, not something to
- * paper over with three more round trips on a card that is pure decoration.
+ * carrying regime_label "Unknown" plus an `error` string. retry is off because
+ * a failure here is information, not something to paper over with three more
+ * round trips on a card that is pure decoration.
  *
  * Daily closes move once a day, so an hour of staleness is free.
  */

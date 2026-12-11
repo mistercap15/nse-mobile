@@ -31,12 +31,12 @@ export function MonthPicker({
               paddingHorizontal: 13,
               borderRadius: Radius.sm,
               borderWidth: 1,
-              borderColor: active ? c.accent : c.border,
-              backgroundColor: active ? c.accent : c.card,
+              borderColor: active ? c.brand : c.border,
+              backgroundColor: active ? c.brand : c.card,
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Text style={{ color: active ? c.bg : c.soft, fontSize: 12, fontWeight: "700" }}>
+              <Text style={{ color: active ? c.onBrand : c.soft, fontSize: 12, fontWeight: "700" }}>
                 {m}
               </Text>
               {month === now ? (
@@ -45,7 +45,7 @@ export function MonthPicker({
                     width: 4,
                     height: 4,
                     borderRadius: 2,
-                    backgroundColor: active ? c.bg : c.accent,
+                    backgroundColor: active ? c.onBrand : c.accent,
                   }}
                 />
               ) : null}

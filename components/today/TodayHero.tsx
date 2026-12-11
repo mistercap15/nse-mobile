@@ -13,7 +13,7 @@ import { DarkColors, Radius, Spacing, Type, deltaColor } from "@/lib/theme";
 // change). No hook in the app returns intraday index candles, so these tiles
 // stay price and percent — a two-point line would only look like a chart.
 
-const GLOW = "#292177";
+const GLOW = DarkColors.brand;
 
 export interface IndexTile {
   name: string;
