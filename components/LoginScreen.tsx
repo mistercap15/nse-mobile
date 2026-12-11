@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BullMark } from "@/components/BullMark";
 import { ApiError } from "@/lib/client";
 import { IS_LOCAL_API, API_BASE } from "@/lib/config";
 import { APP_TITLE, DEVELOPER } from "@/lib/developer";
@@ -68,9 +69,11 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={styles.mark}>
+            <BullMark size={64} />
+          </View>
           <Text style={[styles.brand, { color: c.text }]}>
             {APP_TITLE}
-            <Text style={{ color: c.accent }}>.</Text>
           </Text>
           <Text style={styles.byline}>
             <Text style={{ color: c.dim }}>by </Text>
@@ -146,6 +149,7 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     paddingTop: Spacing.xxl,
   },
+  mark: { alignItems: "center", marginBottom: Spacing.md },
   brand: { fontSize: 34, fontWeight: "800", textAlign: "center", letterSpacing: -0.5 },
   byline: { fontSize: 14, fontWeight: "700", textAlign: "center", marginTop: 4 },
   tagline: { fontSize: 12, textAlign: "center", marginTop: 8, letterSpacing: 0.6 },

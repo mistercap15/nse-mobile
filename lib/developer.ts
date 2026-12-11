@@ -14,5 +14,5 @@ export const DEVELOPER = {
   tagline: "Builds and trades this thing.",
 };
 
-/** App title as shown on the Home screen. */
-export const APP_TITLE = "NSE Ranking";
+/** App title as shown in the header, on the PIN gate, and in Settings. */
+export const APP_TITLE = "BullDesk";

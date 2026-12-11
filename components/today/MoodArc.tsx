@@ -3,7 +3,8 @@ import { Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { gaugePosition, indicatorDot, moodTint } from "@/components/MoodGauge";
-import { DarkColors, Type, useReducedMotion } from "@/lib/theme";
+import { heroTitleInk } from "@/lib/today";
+import { DarkColors, Type, useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
 // Semicircular Market Mood arc for the Today hero. The position uses the same
 // piecewise scale as MoodGauge, so the dot and the tested dial cannot disagree.
@@ -36,6 +37,8 @@ export function MoodArc({
   label: string;
 }) {
   const reduced = useReducedMotion();
+  const isDark = useIsDark();
+  const colors = useColors();
   const [w, setW] = useState(0);
   const known = label !== "Unknown" && Number.isFinite(pctOffHigh as number);
   const target = known ? gaugePosition(pctOffHigh) : 0.5;
@@ -45,7 +48,11 @@ export function MoodArc({
     sweep.value = reduced ? target : withTiming(target, { duration: 900, easing: Easing.out(Easing.cubic) });
   }, [target, reduced, sweep]);
 
-  const tint = moodTint(label, DarkColors, true);
+  const tint = moodTint(label, colors, isDark);
+  const titleColor = isDark ? tint : heroTitleInk(label);
+  const captionColor = isDark ? DarkColors.soft : "#3A3A34";
+  const track = isDark ? "rgba(255,255,255,0.08)" : "rgba(26,26,26,0.12)";
+  const idle = isDark ? 0.22 : 0.30;
   const sw = 12;
   const r = Math.max(78, Math.min((w - sw) / 2 - 10, 116));
   const cx = w / 2;
@@ -68,9 +75,6 @@ export function MoodArc({
       width: DOT,
       height: DOT,
       borderRadius: DOT / 2,
-      backgroundColor: tint,
-      borderWidth: 2,
-      borderColor: "#000000",
     };
   });
 
@@ -81,7 +85,7 @@ export function MoodArc({
       {w > 0 ? (
         <View style={{ height, width: w }} accessibilityRole="image" accessibilityLabel={`${label}. ${caption}`}>
           <Svg width={w} height={height}>
-            <Path d={arc(cx, cy, r, 0, 1)} stroke="rgba(255,255,255,0.08)" strokeWidth={sw} fill="none" strokeLinecap="butt" />
+            <Path d={arc(cx, cy, r, 0, 1)} stroke={track} strokeWidth={sw} fill="none" strokeLinecap="butt" />
             {BANDS.map((band) => {
               const t0 = band.t0 === 0 ? 0 : band.t0 + gap;
               const t1 = band.t1 === 1 ? 1 : band.t1 - gap;
@@ -90,16 +94,28 @@ export function MoodArc({
                 <Path
                   key={band.label}
                   d={arc(cx, cy, r, t0, t1)}
-                  stroke={moodTint(band.label, DarkColors, true)}
+                  stroke={moodTint(band.label, colors, isDark)}
                   strokeWidth={sw}
                   fill="none"
                   strokeLinecap="butt"
-                  opacity={active ? 1 : 0.22}
+                  opacity={active ? 1 : idle}
                 />
               );
             })}
           </Svg>
-          {known ? <Animated.View pointerEvents="none" style={dotStyle} /> : null}
+          {known ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                dotStyle,
+                {
+                  backgroundColor: tint,
+                  borderWidth: 2,
+                  borderColor: isDark ? "#000000" : "#FFFFFF",
+                },
+              ]}
+            />
+          ) : null}
           <View
             pointerEvents="none"
             style={{ position: "absolute", top: cy - r * 0.72, left: 28, right: 28, alignItems: "center" }}
@@ -107,11 +123,11 @@ export function MoodArc({
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
-              style={{ color: tint, fontSize: 26, fontWeight: "800", letterSpacing: -0.4, ...Type.numeric }}
+              style={{ color: titleColor, fontSize: 26, fontWeight: "800", letterSpacing: -0.4, ...Type.numeric }}
             >
               {label}
             </Text>
-            <Text style={{ color: DarkColors.soft, fontSize: 12, fontWeight: "600", marginTop: 2, ...Type.numeric }}>
+            <Text style={{ color: captionColor, fontSize: 12, fontWeight: "600", marginTop: 2, ...Type.numeric }}>
               {caption}
             </Text>
           </View>

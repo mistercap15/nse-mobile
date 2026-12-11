@@ -254,18 +254,22 @@ export function paperFraction(fills: number, target: number): number {
 
 // ── Today hero wash ─────────────────────────────────────────────────────────
 // The card's ambient colour follows the server's regime label. Loading and
-// Unknown stay on the bull's brand purple. These are paints, not a second
-// reading of the market — the word in the well is still the label the API sent.
+// Unknown stay on the bull's brand purple. Dark paints a veil over black.
+// Light paints the same pigment into white, pale enough that the readout
+// stays ink. These are paints, not a second reading of the market — the word
+// in the well is still the label the API sent.
 
 export const HERO_BRAND = "#292177";
 
 export interface HeroWash {
-  /** Brighter bloom behind the arc, and the card shadow. */
+  /** Brighter bloom behind the arc, and the card shadow on the dark ground. */
   glow: string;
-  /** Top of the diagonal wash, a dark veil over the black card. */
+  /** Top of the diagonal wash. */
   top: string;
-  /** Mid stop, before the card falls back to black behind the index tiles. */
+  /** Mid stop. */
   mid: string;
+  /** Lowest stop. Transparent on the black card; a pale tint on the light card. */
+  base: string;
   border: string;
 }
 
@@ -273,6 +277,7 @@ const BRAND_WASH: HeroWash = {
   glow: HERO_BRAND,
   top: "rgba(41,33,119,0.55)",
   mid: "rgba(41,33,119,0.16)",
+  base: "rgba(0,0,0,0)",
   border: "rgba(41,33,119,0.72)",
 };
 
@@ -281,31 +286,91 @@ const MOOD_WASH: Record<string, HeroWash> = {
     glow: "#0F766E",
     top: "rgba(15,118,110,0.62)",
     mid: "rgba(6,78,59,0.28)",
+    base: "rgba(0,0,0,0)",
     border: "rgba(45,212,191,0.45)",
   },
   Greed: {
     glow: "#166534",
     top: "rgba(22,101,52,0.62)",
     mid: "rgba(20,83,45,0.26)",
+    base: "rgba(0,0,0,0)",
     border: "rgba(74,222,128,0.40)",
   },
   Fear: {
     glow: "#9A3412",
     top: "rgba(154,52,18,0.62)",
     mid: "rgba(124,45,18,0.28)",
+    base: "rgba(0,0,0,0)",
     border: "rgba(251,146,60,0.45)",
   },
   "Extreme Fear": {
     glow: "#991B1B",
     top: "rgba(153,27,27,0.66)",
     mid: "rgba(69,10,10,0.32)",
+    base: "rgba(0,0,0,0)",
     border: "rgba(248,113,113,0.45)",
   },
 };
 
-export function heroMoodWash(label: string | null | undefined): HeroWash {
-  if (!label) return BRAND_WASH;
-  return MOOD_WASH[label] ?? BRAND_WASH;
+// Same pigments, mixed into white. A 0.62 veil over black is a slab on the
+// light page; these alphas stay in the pastel range so ink still clears them.
+const LIGHT_BRAND_WASH: HeroWash = {
+  glow: HERO_BRAND,
+  top: "rgba(41,33,119,0.20)",
+  mid: "rgba(41,33,119,0.12)",
+  base: "rgba(41,33,119,0.07)",
+  border: "rgba(41,33,119,0.24)",
+};
+
+const LIGHT_MOOD_WASH: Record<string, HeroWash> = {
+  "Extreme Greed": {
+    glow: "#0F766E",
+    top: "rgba(15,118,110,0.30)",
+    mid: "rgba(15,118,110,0.18)",
+    base: "rgba(15,118,110,0.10)",
+    border: "rgba(15,118,110,0.28)",
+  },
+  Greed: {
+    glow: "#166534",
+    top: "rgba(22,101,52,0.28)",
+    mid: "rgba(22,101,52,0.16)",
+    base: "rgba(22,101,52,0.09)",
+    border: "rgba(22,101,52,0.26)",
+  },
+  Fear: {
+    glow: "#9A3412",
+    top: "rgba(154,52,18,0.26)",
+    mid: "rgba(154,52,18,0.15)",
+    base: "rgba(154,52,18,0.08)",
+    border: "rgba(154,52,18,0.28)",
+  },
+  "Extreme Fear": {
+    glow: "#991B1B",
+    top: "rgba(153,27,27,0.24)",
+    mid: "rgba(153,27,27,0.14)",
+    base: "rgba(153,27,27,0.08)",
+    border: "rgba(153,27,27,0.26)",
+  },
+};
+
+/** Regime word on the light card. Darker than the arc stroke, so it clears the pastel. */
+const LIGHT_TITLE: Record<string, string> = {
+  "Extreme Greed": "#115E59",
+  Greed: "#14532D",
+  Fear: "#9A3412",
+  "Extreme Fear": "#7F1D1D",
+};
+
+export function heroTitleInk(label: string | null | undefined): string {
+  if (!label) return HERO_BRAND;
+  return LIGHT_TITLE[label] ?? HERO_BRAND;
+}
+
+export function heroMoodWash(label: string | null | undefined, isDark = true): HeroWash {
+  const table = isDark ? MOOD_WASH : LIGHT_MOOD_WASH;
+  const fallback = isDark ? BRAND_WASH : LIGHT_BRAND_WASH;
+  if (!label) return fallback;
+  return table[label] ?? fallback;
 }
 
 // ── Today hero facts ────────────────────────────────────────────────────────

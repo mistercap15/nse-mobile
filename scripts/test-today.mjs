@@ -116,6 +116,18 @@ ok("extreme fear is crimson", washes[3].glow === "#991B1B" && washes[3].top === 
 ok("the four regimes wash with different colours", new Set(washes.map((wash) => wash.top)).size === 4);
 ok("no regime reuses the brand purple as its wash", washes.every((wash) => wash.glow !== "#292177" && !wash.top.includes("41,33,119")));
 ok("each wash is a dark veil, so the readout stays on black", washes.every((wash) => /rgba\(\d+,\d+,\d+,0\.[0-6]/.test(wash.top)));
+ok("the dark card still falls back to black", washes.every((wash) => wash.base === "rgba(0,0,0,0)"));
+
+const light = ["Extreme Greed", "Greed", "Fear", "Extreme Fear"].map((label) => today.heroMoodWash(label, false));
+ok("light extreme greed keeps deep teal as a pale veil", light[0].glow === "#0F766E" && light[0].top === "rgba(15,118,110,0.30)" && light[0].base === "rgba(15,118,110,0.10)");
+ok("light greed is a pale forest", light[1].glow === "#166534" && light[1].top === "rgba(22,101,52,0.28)");
+ok("light fear is a pale burnt orange", light[2].glow === "#9A3412" && light[2].top === "rgba(154,52,18,0.26)");
+ok("light extreme fear is a pale crimson", light[3].glow === "#991B1B" && light[3].top === "rgba(153,27,27,0.24)");
+ok("light washes stay pastel, not the dark veil", light.every((wash) => /rgba\(\d+,\d+,\d+,0\.[0-3]/.test(wash.top) && wash.base !== "rgba(0,0,0,0)"));
+ok("light regimes do not share a wash", new Set(light.map((wash) => wash.top)).size === 4);
+ok("light unknown stays on a pale brand purple", today.heroMoodWash("Unknown", false).glow === "#292177" && today.heroMoodWash(null, false).top === "rgba(41,33,119,0.20)");
+ok("light title ink is darker than the pastel", today.heroTitleInk("Extreme Greed") === "#115E59" && today.heroTitleInk("Greed") === "#14532D" && today.heroTitleInk("Fear") === "#9A3412" && today.heroTitleInk("Extreme Fear") === "#7F1D1D");
+ok("an unknown label titles in the brand purple", today.heroTitleInk("Unknown") === "#292177" && today.heroTitleInk(null) === "#292177");
 
 const rich = today.heroFacts({
   trailingHigh: 26500,
@@ -151,9 +163,26 @@ ok("lead sector follows bears when they outnumber", today.leadSector([{ sector: 
 ok("a blank sector is ignored", today.leadSector([{ sector: "  " }, { sector: null }], []) === null);
 
 ok("the hero asks the mood for its wash", hero.includes("heroMoodWash("));
+ok("the hero paints a different ground per theme", hero.includes("useIsDark") && hero.includes('"#FFFFFF"') && hero.includes('"#000000"'));
+ok("the percent change sits on its own pill", hero.includes("deltaPill"));
 ok("brand purple is not hard-coded as the hero fill", !hero.includes("rgba(41,33,119"));
 ok("the hero stacks from the top with a tight step above the tiles", /marginTop: 16/.test(hero) && !/justifyContent: "space-between"/.test(hero));
+ok("the arc follows the theme for its track and title", arc.includes("useIsDark") && arc.includes("heroTitleInk"));
 ok("the screen does not stretch the hero to the window", !screen.includes("heroMin") && !screen.includes("minHeight={"));
+
+const developer = readFileSync(join(root, "lib/developer.ts"), "utf8");
+const header = readFileSync(join(root, "components/HeaderTitle.tsx"), "utf8");
+const settings = readFileSync(join(root, "app/settings.tsx"), "utf8");
+const login = readFileSync(join(root, "components/LoginScreen.tsx"), "utf8");
+const mark = readFileSync(join(root, "components/BullMark.tsx"), "utf8");
+const appJson = readFileSync(join(root, "app.json"), "utf8");
+const bullScript = readFileSync(join(root, "scripts/make_bull_assets.py"), "utf8");
+ok("the in-app name is BullDesk", developer.includes('APP_TITLE = "BullDesk"'));
+ok("the header lockup is the mark beside the wordmark", header.includes("BullMark") && header.includes("APP_TITLE"));
+ok("settings and the pin gate show the same mark", settings.includes("BullMark") && login.includes("BullMark"));
+ok("visible app-name copy no longer says NSE Ranking", ![developer, header, settings, login].some((src) => /NSE Ranking|NSERank|NSE Rank/.test(src)));
+ok("the bull mark is the icon's geometry on the brand purple", mark.includes("311.85") && mark.includes("369.79") && mark.includes("#292177") === false && mark.includes("DarkColors.brand") && bullScript.includes("311.85") && bullScript.includes("(0x29, 0x21, 0x77)"));
+ok("native name, scheme, and package stay put", appJson.includes('"name": "NSE Ranking"') && appJson.includes('"scheme": "nserank"') && appJson.includes("com.khilanpatel.nseranking"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
