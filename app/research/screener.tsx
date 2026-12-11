@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MonthPicker } from "@/components/MonthPicker";
 import { StockRow } from "@/components/StockRow";
 import {
   EmptyState,
   ErrorState,
+  FadingScrollRow,
   Label,
   SectionHeader,
   SkeletonScreen,
@@ -14,7 +16,7 @@ import {
 import { useRankings } from "@/lib/queries";
 import { useAppStore } from "@/lib/store";
 import { MONTH_FULL, num } from "@/lib/format";
-import { Radius, Spacing, useColors } from "@/lib/theme";
+import { Radius, Spacing, TAB_BAR_CLEARANCE, useColors } from "@/lib/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Screener. Filters the month's ranked universe client-side — the same list the
@@ -24,8 +26,9 @@ import { Radius, Spacing, useColors } from "@/lib/theme";
 const WR_STEPS = [0, 60, 70, 80, 90];
 const YEAR_STEPS = [0, 5, 7, 10, 15];
 
-export default function ScreenerScreen() {
+export default function ScreenerScreen({ embedded = false }: { embedded?: boolean }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const month = useAppStore((s) => s.selectedMonth);
   const setMonth = useAppStore((s) => s.setSelectedMonth);
 
@@ -63,8 +66,8 @@ export default function ScreenerScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Universe · {MONTH_FULL[month - 1]}</Label>
       <View style={{ height: Spacing.sm }} />
@@ -86,13 +89,13 @@ export default function ScreenerScreen() {
 
         <View>
           <Label style={{ fontSize: 10 }}>Sector</Label>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <FadingScrollRow background={c.bg}>
             <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
               {sectors.map((s) => (
                 <Chip key={s} label={s} active={sector === s} onPress={() => setSector(s)} />
               ))}
             </View>
-          </ScrollView>
+          </FadingScrollRow>
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

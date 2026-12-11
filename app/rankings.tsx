@@ -31,7 +31,7 @@ type Side = "long" | "short";
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-export default function RankingsScreen() {
+export default function RankingsScreen({ embedded = false }: { embedded?: boolean }) {
   const c = useColors();
   const month = useAppStore((s) => s.selectedMonth);
   const setMonth = useAppStore((s) => s.setSelectedMonth);
@@ -63,7 +63,8 @@ export default function RankingsScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE : Spacing.xxl }}
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.accent} />
         }

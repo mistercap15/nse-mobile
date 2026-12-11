@@ -1,15 +1,39 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { shouldShowBoardLoader } from "@/lib/boardGeometry";
-import { boardErrorInfo, cachedActions, cachedBoard, cachedFlow, useActions, useLiveBoard, useZonesBoard } from "@/lib/board";
+import { useLocalSearchParams } from "expo-router";
+import { PAPER_NOTE, isPaperTest } from "@/lib/actions";
+import { boardErrorInfo, cachedActions, cachedBoard, cachedFlow, cachedPaperTest, cachedSignals, useActions, useLiveBoard, usePaperTest, useTradeIdeas, useZonesBoard } from "@/lib/board";
+import { funnelSummaryLine, shouldShowBoardLoader } from "@/lib/boardGeometry";
+import type { SignalFilter } from "@/lib/signals";
 import { num, pct } from "@/lib/format";
 import { Radius, Spacing, TAB_BAR_CLEARANCE, Type, deltaColor, useColors, useIsDark } from "@/lib/theme";
-import { EmptyState, ErrorState, SkeletonScreen } from "@/components/ui";
+import { Badge, EmptyState, ErrorState, Loading, Segmented, SkeletonScreen } from "@/components/ui";
 import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
 import { SymbolChartModal } from "./SymbolChartModal";
 import { ActionBoard } from "./ActionBoard";
-import { TradeIdeasCard } from "./TradeIdeas";
+import { PaperScorecard } from "./PaperScorecard";
+import { TradeIdeas } from "./TradeIdeas";
+
+type LiveSegment = "actions" | "ideas" | "paper";
+
+const SEGMENTS: { value: LiveSegment; label: string }[] = [
+  { value: "actions", label: "Actions" },
+  { value: "ideas", label: "Ideas" },
+  { value: "paper", label: "Paper test" },
+];
+
+const IDEA_FILTERS: { value: SignalFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "finished", label: "Finished" },
+];
+
+function explicitSegment(value: string | string[] | undefined): LiveSegment | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === "actions" || raw === "ideas" || raw === "paper") return raw;
+  return null;
+}
 
 function IndexChip({
   name,
@@ -40,31 +64,32 @@ function IndexChip({
   );
 }
 
-function CountPill({ label, n, color }: { label: string; n: number; color: string }) {
-  const c = useColors();
-  return (
-    <View style={[styles.count, { borderColor: `${color}55`, backgroundColor: c.card }]}>
-      <Text style={{ color, fontSize: 14, fontWeight: "800", ...Type.numeric }}>{n}</Text>
-      <Text style={{ color: c.dim, fontSize: 10, fontWeight: "700" }}>{label}</Text>
-    </View>
-  );
-}
-
-
 export function LiveBoardScreen() {
   const c = useColors();
+  const params = useLocalSearchParams<{ segment?: string | string[] }>();
+  const [segment, setSegment] = useState<LiveSegment>(() => explicitSegment(params.segment) ?? "actions");
+  const [ideaFilter, setIdeaFilter] = useState<SignalFilter>("all");
   const [chartSymbol, setChartSymbol] = useState<string | null>(null);
   const boardEngaged = chartSymbol == null;
   const { board, flow } = useLiveBoard(boardEngaged);
   const actionsQuery = useActions(boardEngaged);
   const zonesQuery = useZonesBoard(boardEngaged);
+  const { signals } = useTradeIdeas(boardEngaged);
+  const paper = usePaperTest(boardEngaged);
   const openChart = (symbol: string) => {
     setChartSymbol(symbol);
   };
 
+  useEffect(() => {
+    const next = explicitSegment(params.segment);
+    if (next) setSegment(next);
+  }, [params.segment]);
+
   const snapshot = board.data ?? cachedBoard();
   const flowSnapshot = flow.data ?? cachedFlow();
   const actions = actionsQuery.data ?? cachedActions();
+  const ideaPayload = signals.data ?? cachedSignals();
+  const scorecard = paper.data === undefined ? cachedPaperTest() : paper.data;
 
   useEffect(() => {
     publishBoardStatus(snapshot);
@@ -73,65 +98,101 @@ export function LiveBoardScreen() {
   const [pulling, setPulling] = useState(false);
   const onRefresh = () => {
     setPulling(true);
-    void Promise.all([board.refetch(), flow.refetch(), actionsQuery.refetch(), zonesQuery.refetch()]).finally(() => setPulling(false));
+    void Promise.all([
+      board.refetch(),
+      flow.refetch(),
+      actionsQuery.refetch(),
+      zonesQuery.refetch(),
+      signals.refetch(),
+      paper.refetch(),
+    ]).finally(() => setPulling(false));
   };
 
   const syncing = !!(snapshot && (board.isFetching || flow.isFetching) && !pulling);
+  const universe = flowSnapshot?.funnel.universe ?? snapshot?.counts.universe;
+  const shortlist =
+    flowSnapshot?.funnel.shortlist ??
+    (snapshot ? snapshot.counts.bullish + snapshot.counts.bearish : undefined);
 
-  let body: React.ReactNode;
+  let actionsBody: React.ReactNode;
   if (shouldShowBoardLoader(snapshot != null, board.isPending)) {
-    body = <SkeletonScreen />;
+    actionsBody = <SkeletonScreen />;
   } else if (board.isError && !snapshot) {
     const info = boardErrorInfo(board.error);
-    body = info.kind === "empty"
+    actionsBody = info.kind === "empty"
       ? <EmptyState title="Market closed" hint={info.message} emoji="🌙" />
       : <ErrorState message={info.message} onRetry={() => void board.refetch()} />;
   } else if (snapshot) {
     const data = snapshot;
-    const universe = flowSnapshot?.funnel.universe ?? data.counts.universe;
-    const shortlist = flowSnapshot?.funnel.shortlist ?? data.counts.bullish + data.counts.bearish;
-    body = (
+    actionsBody = (
       <View>
-        <View style={styles.chips}>
-          <IndexChip name="NIFTY" ltp={data.indices.nifty?.ltp} changePct={data.indices.nifty?.change_pct} />
-          <IndexChip
-            name="BANKNIFTY"
-            ltp={data.indices.banknifty?.ltp}
-            changePct={data.indices.banknifty?.change_pct}
-          />
-        </View>
-        <View style={[styles.chips, { marginTop: Spacing.sm }]}>
-          <CountPill label="Bullish" n={data.counts.bullish} color={c.green} />
-          <CountPill label="Bearish" n={data.counts.bearish} color={c.red} />
-        </View>
-
         <View style={{ marginTop: Spacing.md }}>
           <FlowFunnel
             series={flowSnapshot?.series ?? []}
-            universe={universe}
-            shortlist={shortlist}
+            universe={universe ?? data.counts.universe}
+            shortlist={shortlist ?? data.counts.bullish + data.counts.bearish}
             bullish={data.bullish.map((row) => row.symbol)}
             bearish={data.bearish.map((row) => row.symbol)}
           />
         </View>
-
-        <TradeIdeasCard engaged={chartSymbol == null} />
         {actions?.updated_at ? (
           <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: Spacing.sm }}>
             {`Updated ${actions.updated_at}`}
           </Text>
         ) : null}
-
         <ActionBoard payload={actions} onOpen={openChart} />
       </View>
     );
   } else {
-    body = <EmptyState title="Market closed" hint="No session to show yet." emoji="🌙" />;
+    actionsBody = <EmptyState title="Market closed" hint="No session to show yet." emoji="🌙" />;
+  }
+
+  let ideasBody: React.ReactNode;
+  if (!ideaPayload && signals.isPending) {
+    ideasBody = <Loading text="Loading trade ideas" />;
+  } else if (signals.isError && !ideaPayload) {
+    ideasBody = <ErrorState message={boardErrorInfo(signals.error).message} onRetry={() => void signals.refetch()} />;
+  } else {
+    ideasBody = (
+      <View style={{ marginTop: Spacing.md }}>
+        {isPaperTest(ideaPayload) ? (
+          <View style={{ marginBottom: Spacing.sm }}>
+            <Badge text="On test" color={c.amber} small />
+            <Text style={{ color: c.soft, fontSize: 12, lineHeight: 16, marginTop: 6 }}>{PAPER_NOTE}</Text>
+          </View>
+        ) : null}
+        <Segmented<SignalFilter> scroll value={ideaFilter} onChange={setIdeaFilter} options={IDEA_FILTERS} />
+        {ideaPayload?.updated_at ? (
+          <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: Spacing.sm }}>
+            {`Updated ${ideaPayload.updated_at}`}
+          </Text>
+        ) : null}
+        <TradeIdeas payload={ideaPayload} filter={ideaFilter} onOpen={openChart} />
+      </View>
+    );
+  }
+
+  let paperBody: React.ReactNode;
+  if (paper.isPending && scorecard === undefined) {
+    paperBody = <Loading text="Loading paper test" />;
+  } else if (paper.isError && scorecard == null) {
+    paperBody = <ErrorState message={boardErrorInfo(paper.error).message} onRetry={() => void paper.refetch()} />;
+  } else if (scorecard) {
+    paperBody = <PaperScorecard payload={scorecard} startOpen />;
+  } else {
+    paperBody = (
+      <EmptyState
+        emoji="🧪"
+        title="No paper test yet"
+        hint="The scorecard shows up here once the server publishes a record."
+      />
+    );
   }
 
   return (
     <>
     <ScrollView
+      style={{ flex: 1 }}
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -141,7 +202,31 @@ export function LiveBoardScreen() {
       {syncing ? (
         <ActivityIndicator pointerEvents="none" size="small" color={c.accent} style={styles.sync} />
       ) : null}
-      {body}
+      {snapshot ? (
+        <View style={styles.chips}>
+          <IndexChip name="NIFTY" ltp={snapshot.indices.nifty?.ltp} changePct={snapshot.indices.nifty?.change_pct} />
+          <IndexChip
+            name="BANKNIFTY"
+            ltp={snapshot.indices.banknifty?.ltp}
+            changePct={snapshot.indices.banknifty?.change_pct}
+          />
+        </View>
+      ) : null}
+      <Text
+        numberOfLines={1}
+        style={{ color: c.soft, fontSize: 12, fontWeight: "700", marginTop: snapshot ? Spacing.sm : 0 }}
+      >
+        {funnelSummaryLine({
+          universe,
+          shortlist,
+          bullish: snapshot?.counts.bullish,
+          bearish: snapshot?.counts.bearish,
+        })}
+      </Text>
+      <View style={{ marginTop: Spacing.sm }}>
+        <Segmented<LiveSegment> scroll value={segment} onChange={setSegment} options={SEGMENTS} />
+      </View>
+      {segment === "actions" ? actionsBody : segment === "ideas" ? ideasBody : paperBody}
     </ScrollView>
     <SymbolChartModal symbol={chartSymbol} visible={chartSymbol != null} onClose={() => setChartSymbol(null)} />
     </>

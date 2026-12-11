@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import {
   Badge,
@@ -13,7 +14,7 @@ import {
 } from "@/components/ui";
 import { useStrategies } from "@/lib/queries";
 import { currentMonthIST, num } from "@/lib/format";
-import { Radius, Spacing, useColors, type AppColors } from "@/lib/theme";
+import { Radius, Spacing, TAB_BAR_CLEARANCE, useColors, type AppColors } from "@/lib/theme";
 import type { MonthStrategy, RankedStock } from "@/lib/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -122,8 +123,9 @@ function StrategyCard({ s, highlight }: { s: MonthStrategy; highlight?: boolean 
   );
 }
 
-export default function SectorRotationScreen() {
+export default function SectorRotationScreen({ embedded = false }: { embedded?: boolean }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { data, isLoading, error, refetch } = useStrategies();
   const now = currentMonthIST();
   const skeletonCards = useFillCount(120, 130);
@@ -134,8 +136,8 @@ export default function SectorRotationScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Monthly trade recommendations</Label>
       <Text style={{ color: c.dim, fontSize: 11, marginTop: 6, lineHeight: 16 }}>

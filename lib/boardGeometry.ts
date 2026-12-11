@@ -134,6 +134,20 @@ export function statusLine(board: {
   return [label, clock].filter(Boolean).join(" · ");
 }
 
+function funnelCount(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? String(Math.round(value)) : "—";
+}
+
+/** One line for the Live tab, so the funnel does not need its own screen. */
+export function funnelSummaryLine(input: {
+  universe?: number | null;
+  shortlist?: number | null;
+  bullish?: number | null;
+  bearish?: number | null;
+}): string {
+  return `${funnelCount(input.universe)} scanned · ${funnelCount(input.shortlist)} shortlist · ${funnelCount(input.bullish)} bull · ${funnelCount(input.bearish)} bear`;
+}
+
 /** Bar fill for a strength score. 2.5 ATR-from-open reads as a full bar. */
 export function strengthBarPct(strength: number | null | undefined, scale = 2.5): number {
   if (strength == null || !Number.isFinite(strength) || scale <= 0) return 0;

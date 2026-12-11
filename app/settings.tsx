@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { CapitalPanel } from "@/components/setups/Capital";
 import { Badge, Button, Card, Label, SectionHeader, Segmented } from "@/components/ui";
 import { signOut } from "@/lib/client";
 import { API_BASE, IS_LOCAL_API } from "@/lib/config";
@@ -12,14 +13,12 @@ import { useSession, useUpstoxStatus } from "@/lib/queries";
 import { useUpstoxConnect } from "@/lib/useUpstoxConnect";
 import { useAppStore, type ThemeMode } from "@/lib/store";
 import { untilExpiry } from "@/lib/format";
-import { Radius, Spacing, TAB_BAR_CLEARANCE, useColors, useIsDark } from "@/lib/theme";
+import { Radius, Spacing, useColors, useIsDark } from "@/lib/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// About + settings.
-//
-// Doubles as the app's only diagnostics surface: which backend it's talking to,
-// how long the session has left, and whether Upstox is live — the three things
-// worth checking when a screen shows "—" and you want to know why.
+// Settings, opened from the header gear. Replaces the About tab: connection,
+// appearance, capital, the how-to-read note, and sign out. Still the only
+// diagnostics surface for which backend is in use and whether Upstox is live.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const openURL = (url: string) => {
@@ -65,7 +64,7 @@ function Row({
   );
 }
 
-export default function AboutScreen() {
+export default function SettingsScreen() {
   const c = useColors();
   const isDark = useIsDark();
   const themeMode = useAppStore((s) => s.themeMode);
@@ -94,7 +93,10 @@ export default function AboutScreen() {
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}>
+      <ScrollView
+        contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Identity. Only bottom padding — the ScrollView already supplies the
             top inset, and doubling them left a visible gap under the header. */}
         <View style={{ alignItems: "center", paddingBottom: Spacing.lg }}>
@@ -260,8 +262,7 @@ export default function AboutScreen() {
           </Text>
         </Card>
 
-        {/* Settings */}
-        <SectionHeader title="Settings" icon="options" />
+        <SectionHeader title="Appearance" icon="options" />
         <Card style={{ padding: Spacing.md }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Ionicons
@@ -290,8 +291,8 @@ export default function AboutScreen() {
           </Text>
         </Card>
 
-        <View style={{ marginTop: Spacing.md }}>
-          <Button label="Sign out" variant="danger" onPress={confirmSignOut} />
+        <View style={{ marginTop: Spacing.lg }}>
+          <CapitalPanel />
         </View>
 
         {/* Method + disclaimer */}
@@ -313,6 +314,10 @@ export default function AboutScreen() {
             all. Backtests are in-sample by construction. Nothing here is investment advice.
           </Text>
         </Card>
+
+        <View style={{ marginTop: Spacing.lg }}>
+          <Button label="Sign out" variant="danger" onPress={confirmSignOut} />
+        </View>
 
         <Text style={{ color: c.dim, fontSize: 11, textAlign: "center", marginTop: Spacing.xl }}>
           ⚛️ Built with React Native · Expo

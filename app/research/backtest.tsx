@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { BarChart, LineChart } from "@/components/charts";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@/components/ui";
 import { useBacktest } from "@/lib/queries";
 import { num, pct } from "@/lib/format";
-import { Radius, Spacing, deltaColor, useColors } from "@/lib/theme";
+import { Radius, Spacing, TAB_BAR_CLEARANCE, deltaColor, useColors } from "@/lib/theme";
 import type { BacktestStats } from "@/lib/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -30,8 +31,9 @@ type Direction = "long" | "short";
 const TOP_N = [3, 5, 10];
 const START_YEARS = [2010, 2015, 2020];
 
-export default function BacktestScreen() {
+export default function BacktestScreen({ embedded = false }: { embedded?: boolean }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { width } = useWindowDimensions();
 
@@ -50,8 +52,8 @@ export default function BacktestScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Seasonal system vs benchmark</Label>
 

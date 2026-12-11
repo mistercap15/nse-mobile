@@ -1,30 +1,52 @@
 import React from "react";
-import { Pressable } from "react-native";
-import { Tabs } from "expo-router";
+import { Pressable, View } from "react-native";
+import { Tabs, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { TabBar, type TabMeta } from "@/components/TabBar";
 import { HomeHeaderTitle } from "@/components/HeaderTitle";
-import { APP_TITLE } from "@/lib/developer";
-import { useColors, useIsDark } from "@/lib/theme";
-import { useAppStore } from "@/lib/store";
+import { LiveHeaderTitle } from "@/components/liveboard/LiveHeaderTitle";
+import { useColors } from "@/lib/theme";
 import { useUpstoxForegroundRefresh } from "@/components/ConnectionBanner";
 
-// Grouped like the web sidebar: Overview / Seasonality / Trade Setups /
-// Research, plus About for app info and settings.
+// Four tabs. Today keeps the current overview. Live is the board. Setups is
+// chart and price only. Season holds the monthly research tools. Search and
+// Settings live in the header, so About is no longer a tab.
 const TABS: Record<string, TabMeta & { header: string }> = {
-  index:    { label: "Home",     header: APP_TITLE,      active: "home",           inactive: "home-outline" },
-  rankings: { label: "Rankings", header: "Rankings",     active: "podium",         inactive: "podium-outline" },
-  setups:   { label: "Setups",   header: "Trade Setups", active: "flash",          inactive: "flash-outline" },
-  research: { label: "Research", header: "Research",     active: "analytics",      inactive: "analytics-outline" },
-  about:    { label: "About",    header: "About",        active: "person-circle",  inactive: "person-circle-outline" },
+  index:  { label: "Today",  header: "Today",  active: "sunny",     inactive: "sunny-outline" },
+  live:   { label: "Live",   header: "Live",   active: "pulse",     inactive: "pulse-outline" },
+  setups: { label: "Setups", header: "Setups", active: "flash",     inactive: "flash-outline" },
+  season: { label: "Season", header: "Season", active: "calendar",  inactive: "calendar-outline" },
 };
 
-const ORDER = ["index", "rankings", "setups", "research", "about"] as const;
+const ORDER = ["index", "live", "setups", "season"] as const;
+
+function HeaderActions() {
+  const c = useColors();
+  const router = useRouter();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", marginRight: 8 }}>
+      <Pressable
+        onPress={() => router.push("/search" as never)}
+        hitSlop={10}
+        style={{ padding: 6 }}
+        accessibilityLabel="Search stocks"
+      >
+        <Ionicons name="search-outline" size={20} color={c.soft} />
+      </Pressable>
+      <Pressable
+        onPress={() => router.push("/settings" as never)}
+        hitSlop={10}
+        style={{ padding: 6 }}
+        accessibilityLabel="Settings"
+      >
+        <Ionicons name="settings-outline" size={20} color={c.soft} />
+      </Pressable>
+    </View>
+  );
+}
 
 export default function TabLayout() {
   const c = useColors();
-  const isDark = useIsDark();
-  const setExplicitTheme = useAppStore((s) => s.setExplicitTheme);
 
   useUpstoxForegroundRefresh();
 
@@ -37,16 +59,7 @@ export default function TabLayout() {
         headerTitleStyle: { fontWeight: "800", fontSize: 17, color: c.text, letterSpacing: 0.3 },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: c.bg },
-        headerRight: () => (
-          <Pressable
-            onPress={() => setExplicitTheme(!isDark)}
-            hitSlop={12}
-            style={{ marginRight: 16, padding: 6 }}
-            accessibilityLabel="Toggle light and dark theme"
-          >
-            <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={18} color={c.soft} />
-          </Pressable>
-        ),
+        headerRight: () => <HeaderActions />,
       }}
     >
       {ORDER.map((name) => (
@@ -55,10 +68,11 @@ export default function TabLayout() {
           name={name}
           options={{
             title: TABS[name].label,
-            // Home carries the app name + byline; the rest are plain labels.
             ...(name === "index"
               ? { headerTitle: () => <HomeHeaderTitle />, headerTitleAlign: "center" as const }
-              : { headerTitle: TABS[name].header }),
+              : name === "live"
+                ? { headerTitle: () => <LiveHeaderTitle />, headerTitleAlign: "center" as const }
+                : { headerTitle: TABS[name].header }),
           }}
         />
       ))}

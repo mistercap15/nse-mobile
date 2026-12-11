@@ -120,10 +120,16 @@ ok("the board client sends no key", !client.includes("X-Board-Key") && !client.i
 const example = readFileSync(join(root, ".env.example"), "utf8");
 ok("env example keeps the url and drops the key", example.includes("EXPO_PUBLIC_BOARD_URL") && !example.includes("BOARD_KEY"));
 const tabs = readFileSync(join(root, "app/(tabs)/_layout.tsx"), "utf8");
-ok("live is not a bottom tab", !tabs.includes('label: "Live"') && tabs.includes('label: "Research"'));
-const research = readFileSync(join(root, "app/(tabs)/research.tsx"), "utf8");
-ok("research opens the live board", research.includes("Live Board") && research.includes("/research/live-board") && research.includes("Live F&O strength funnel"));
-ok("research does not list trade ideas", !research.includes("/research/trade-ideas") && !research.includes("Today's pullback setups"));
+ok(
+  "live is a bottom tab",
+  tabs.includes('label: "Live"') &&
+    tabs.includes('label: "Today"') &&
+    tabs.includes('label: "Season"') &&
+    !tabs.includes('label: "Research"') &&
+    !tabs.includes('label: "About"'),
+);
+const liveTab = readFileSync(join(root, "app/(tabs)/live.tsx"), "utf8");
+ok("the live tab hosts the board", liveTab.includes("LiveBoardScreen"));
 const liveBoardRoute = readFileSync(join(root, "app/research/live-board.tsx"), "utf8");
 ok(
   "the live board header is only the title",
@@ -131,10 +137,17 @@ ok(
 );
 const boardScreen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
 ok(
-  "a trade ideas card on the board opens the screen",
-  boardScreen.includes("<TradeIdeasCard") &&
-    readFileSync(join(root, "components/liveboard/TradeIdeas.tsx"), "utf8").includes('"/research/trade-ideas"') &&
-    readFileSync(join(root, "components/liveboard/TradeIdeas.tsx"), "utf8").includes(">Trade ideas<"),
+  "actions, ideas and paper test are segments with a one-line funnel",
+  boardScreen.includes('label: "Actions"') &&
+    boardScreen.includes('label: "Ideas"') &&
+    boardScreen.includes('label: "Paper test"') &&
+    boardScreen.includes("funnelSummaryLine") &&
+    !boardScreen.includes("<TradeIdeasCard"),
+);
+ok(
+  "funnel summary is one line",
+  geo.funnelSummaryLine({ universe: 181, shortlist: 24, bullish: 12, bearish: 8 }) ===
+    "181 scanned · 24 shortlist · 12 bull · 8 bear",
 );
 ok("picks and rows open the same detail route", geo.boardSymbolHref("BANKBARODA") === "/board/BANKBARODA" && geo.boardSymbolHref("m&m") === "/board/M%26M");
 ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, true) === false && geo.shouldShowBoardLoader(true, false) === false && geo.shouldShowBoardLoader(false, true) === true);
@@ -273,14 +286,15 @@ ok(
 const screenIdeas = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
 const ideasScreen = readFileSync(join(root, "components/liveboard/TradeIdeasScreen.tsx"), "utf8");
 ok(
-  "trade ideas is its own scrolling screen",
-  screen.includes("<TradeIdeasCard") &&
-    !screen.includes("<TradeIdeas ") &&
-    !screen.includes("signals.refetch()") &&
+  "trade ideas are a segment of the live board",
+  screenIdeas.includes('label: "Ideas"') &&
+    screenIdeas.includes("<TradeIdeas ") &&
+    screenIdeas.includes("signals.refetch()") &&
+    screenIdeas.includes("TAB_BAR_CLEARANCE") &&
+    screenIdeas.includes("SymbolChartModal") &&
+    !screenIdeas.includes("<TradeIdeasCard") &&
     ideasScreen.includes("TAB_BAR_CLEARANCE") &&
-    ideasScreen.includes("scroll") &&
-    ideasScreen.includes("SymbolChartModal") &&
-    ideasScreen.includes("signals.refetch()"),
+    ideasScreen.includes("SymbolChartModal"),
 );
 ok(
   "ideas stay cached and refresh while the screen is open",

@@ -23,10 +23,10 @@ const QUICK_LINKS: {
   label: string;
   icon: React.ComponentProps<typeof Ionicons>["name"];
 }[] = [
-  { href: "/rankings", label: "Rankings", icon: "podium-outline" },
-  { href: "/setups", label: "Playbook", icon: "flash-outline" },
-  { href: "/research/screener", label: "Screener", icon: "funnel-outline" },
-  { href: "/research/backtest", label: "Backtest", icon: "trending-up-outline" },
+  { href: "/season?panel=rankings", label: "Rankings", icon: "podium-outline" },
+  { href: "/season?panel=playbook", label: "Playbook", icon: "flash-outline" },
+  { href: "/season?panel=screener", label: "Screener", icon: "funnel-outline" },
+  { href: "/season?panel=backtest", label: "Backtest", icon: "trending-up-outline" },
 ];
 
 export default function HomeScreen() {
@@ -131,7 +131,7 @@ export default function HomeScreen() {
               icon="trophy"
               title={`Top ${MONTH_FULL[month - 1]} names`}
               right={
-                <Pressable onPress={() => router.push("/rankings" as never)}>
+                <Pressable onPress={() => router.push("/season?panel=rankings" as never)}>
                   <Text style={{ color: c.accent, fontSize: 11, fontWeight: "700" }}>See all</Text>
                 </Pressable>
               }

@@ -220,9 +220,16 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
   );
 }
 
-export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefresh | null) => void }) {
+export function SmcPanel({
+  onRefreshChange,
+  timeframe,
+}: {
+  onRefreshChange?: (next: SmcRefresh | null) => void;
+  timeframe?: ScanTf;
+}) {
   const c = useColors();
-  const [tf, setTf] = useState<ScanTf>("15m");
+  const [localTf, setLocalTf] = useState<ScanTf>("15m");
+  const tf = timeframe ?? localTf;
   const { data, isLoading, isRefetching, error, refetch } = useSmcSetups(tf);
   const [filter, setFilter] = useState<Filter>("ready");
 
@@ -273,7 +280,9 @@ export function SmcPanel({ onRefreshChange }: { onRefreshChange?: (next: SmcRefr
 
       <FadingScrollRow background={c.bg}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm }}>
-          <Segmented<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
+          {timeframe == null ? (
+            <Segmented<ScanTf> value={tf} onChange={setLocalTf} options={TIMEFRAMES} />
+          ) : null}
           <Segmented<Filter>
             value={filter}
             onChange={setFilter}

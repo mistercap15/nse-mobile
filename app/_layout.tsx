@@ -74,6 +74,9 @@ function Gate() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           {/* OAuth hand-back; renders headerless and replaces itself with Home. */}
           <Stack.Screen name="upstox/connected" options={{ headerShown: false }} />
+          <Stack.Screen name="search" options={{ title: "Search", presentation: "modal" }} />
+          <Stack.Screen name="settings" options={{ title: "Settings" }} />
+          <Stack.Screen name="rankings" options={{ title: "Rankings" }} />
           <Stack.Screen name="stock/[symbol]" options={{ title: "Stock" }} />
           <Stack.Screen name="board/[symbol]" options={{ title: "Live Board" }} />
           <Stack.Screen name="research/live-board" options={{ title: "Live Board" }} />
