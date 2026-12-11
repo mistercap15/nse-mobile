@@ -102,8 +102,58 @@ ok("paper fill caps at one", today.paperFraction(120, 100) === 1 && today.paperF
 
 const hero = readFileSync(join(root, "components/today/TodayHero.tsx"), "utf8");
 const arc = readFileSync(join(root, "components/today/MoodArc.tsx"), "utf8");
+const screen = readFileSync(join(root, "app/(tabs)/index.tsx"), "utf8");
 ok("the arc uses the shared gauge scale", arc.includes("gaugePosition"));
 ok("index tiles are price and percent, not a drawn series", hero.includes("changePct") && hero.includes("ltp") && !hero.includes("sparklinePath"));
+
+ok("unknown mood keeps the brand purple", today.heroMoodWash("Unknown").glow === "#292177" && today.heroMoodWash(null).glow === "#292177");
+ok("a label the server did not send stays on the brand purple", today.heroMoodWash("greed").glow === "#292177");
+const washes = ["Extreme Greed", "Greed", "Fear", "Extreme Fear"].map((label) => today.heroMoodWash(label));
+ok("extreme greed is deep teal", washes[0].glow === "#0F766E" && washes[0].top === "rgba(15,118,110,0.62)");
+ok("greed is forest green", washes[1].glow === "#166534" && washes[1].top === "rgba(22,101,52,0.62)");
+ok("fear is burnt orange", washes[2].glow === "#9A3412" && washes[2].top === "rgba(154,52,18,0.62)");
+ok("extreme fear is crimson", washes[3].glow === "#991B1B" && washes[3].top === "rgba(153,27,27,0.66)");
+ok("the four regimes wash with different colours", new Set(washes.map((wash) => wash.top)).size === 4);
+ok("no regime reuses the brand purple as its wash", washes.every((wash) => wash.glow !== "#292177" && !wash.top.includes("41,33,119")));
+ok("each wash is a dark veil, so the readout stays on black", washes.every((wash) => /rgba\(\d+,\d+,\d+,0\.[0-6]/.test(wash.top)));
+
+const rich = today.heroFacts({
+  trailingHigh: 26500,
+  windowSessions: 252,
+  niftyPrice: 25921.8,
+  sma50: 25700,
+  sma200: 24800,
+  above50: true,
+  above200: true,
+  bullish: 18,
+  bearish: 7,
+  leadSector: "Financial Services",
+  activeLongs: 2,
+  activeShorts: 1,
+});
+ok("facts lead with the trailing high", rich[0].label === "252d high" && rich[0].value === "26,500", JSON.stringify(rich[0]));
+ok("facts show both DMA distances", rich[1].label === "50 · 200 DMA" && rich[1].value === "+0.9% · +4.5%", rich[1] && rich[1].value);
+ok("facts include live breadth and stop at three", rich.length === 3 && rich[2].value === "18 · 7", JSON.stringify(rich));
+ok("a missing high is not invented", today.heroFacts({ bullish: 4, bearish: 9 }).every((fact) => fact.label !== "Trail high"));
+ok("one side of the board is not a breadth", today.heroFacts({ bullish: 3 }).length === 0);
+ok("no numbers yields no facts", today.heroFacts({}) .length === 0 && today.heroFacts(null).length === 0);
+ok("DMA words stand in when the levels are absent", today.heroFacts({ above50: false, above200: true })[0].value === "Below · Above");
+ok("a zero MA does not divide", today.heroFacts({ niftyPrice: 100, sma50: 0, above50: true })[0].value === "Above");
+ok("sector fills a hole when breadth is absent", today.heroFacts({ leadSector: "Banks" })[0].value === "Banks");
+ok("open ideas fill a hole when nothing else arrived", (() => {
+  const row = today.heroFacts({ activeLongs: 2, activeShorts: 0 })[0];
+  return row.value === "2 · 0" && row.label === "Long · short";
+})());
+ok("a session with no open ideas adds no bias row", today.heroFacts({ activeLongs: 0, activeShorts: 0 }).length === 0);
+ok("price below an MA is a negative distance", today.heroFacts({ niftyPrice: 100, sma50: 110, above50: false })[0].value === "-9.1%");
+ok("lead sector follows the heavier side", today.leadSector([{ sector: "Banks" }, { sector: "Banks" }], [{ sector: "IT" }]) === "Banks");
+ok("lead sector follows bears when they outnumber", today.leadSector([{ sector: "Banks" }], [{ sector: "IT" }, { sector: "IT" }]) === "IT");
+ok("a blank sector is ignored", today.leadSector([{ sector: "  " }, { sector: null }], []) === null);
+
+ok("the hero asks the mood for its wash", hero.includes("heroMoodWash("));
+ok("brand purple is not hard-coded as the hero fill", !hero.includes("rgba(41,33,119"));
+ok("the hero stacks from the top with a tight step above the tiles", /marginTop: 16/.test(hero) && !/justifyContent: "space-between"/.test(hero));
+ok("the screen does not stretch the hero to the window", !screen.includes("heroMin") && !screen.includes("minHeight={"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

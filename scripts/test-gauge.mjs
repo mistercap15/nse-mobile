@@ -27,8 +27,8 @@ const js = slice
   .replace(/ as const/g, "")
   .replace(/ as number/g, "");
 
-const { gaugePosition, at, arc, BANDS } = await import(
-  "data:text/javascript," + encodeURIComponent(js + "\nexport { gaugePosition, at, arc, BANDS };")
+const { gaugePosition, at, arc, BANDS, indicatorDot } = await import(
+  "data:text/javascript," + encodeURIComponent(js + "\nexport { gaugePosition, at, arc, BANDS, indicatorDot };")
 );
 
 let pass = 0, fail = 0;
@@ -192,6 +192,56 @@ ok("the label is taken from the payload, never re-derived from the drawing const
    !/function labelFor|regime_label =/.test(src));
 ok("the file states that the colours are the emotion, not a verdict",
    /not a verdict/.test(src) && /did best/.test(src));
+
+console.log("\n── the hero indicator sits on the upper semicircle ──");
+// The Today arc used to spin a full-circle box the other way. Clockwise-negative
+// from the left end is the LOWER semicircle, so the green dot rendered in the
+// gap under the subtitle. indicatorDot is the point the stroke is drawn through.
+ok("indicatorDot is the dial point", [0, 0.17, 0.25, 0.5, 0.625, 0.75, 0.9, 1].every((t) => {
+  const a = at(cx, cy, r, t);
+  const b = indicatorDot(cx, cy, r, t);
+  return near(a[0], b[0]) && near(a[1], b[1]);
+}));
+
+const regimes = [
+  ["at the high", 0],
+  ["Extreme Greed", 1],
+  ["Greed / Extreme Greed edge", 2],
+  ["Greed", 2.3],
+  ["Greed middle", 3.5],
+  ["Fear / Greed edge", 5],
+  ["Fear", 7.5],
+  ["Fear / Extreme Fear edge", 10],
+  ["Extreme Fear", 15],
+  ["full scale", 20],
+  ["pinned past full scale", 40],
+];
+for (const [name, p] of regimes) {
+  const t = gaugePosition(p);
+  const [x, y] = indicatorDot(cx, cy, r, t);
+  const dist = Math.hypot(x - cx, y - cy);
+  ok(`${name} (${p}%): dot is on radius R`, near(dist, r, 1e-6), `dist ${dist}`);
+  ok(`${name} (${p}%): dot is on or above the baseline, never below cy`, y <= cy + 1e-9, `y=${y} cy=${cy}`);
+}
+let below = null;
+for (let i = 0; i <= 200; i += 1) {
+  const t = i / 200;
+  const [x, y] = indicatorDot(cx, cy, r, t);
+  const dist = Math.hypot(x - cx, y - cy);
+  if (y > cy + 1e-6 || Math.abs(dist - r) > 1e-6) below = `t=${t} y=${y} dist=${dist}`;
+}
+ok("every point from the left stop to the right stop stays on the upper semicircle", below === null, below);
+
+const arcSrc = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "..", "components", "today", "MoodArc.tsx"),
+  "utf8",
+);
+ok("the hero stroke is drawn through indicatorDot", /indicatorDot\(cx, cy, r, t0\)/.test(arcSrc) && /indicatorDot\(cx, cy, r, t1\)/.test(arcSrc));
+ok("the hero dot uses that same upper-arc formula",
+   /const theta = Math\.PI \* \(1 - sweep\.value\)/.test(arcSrc)
+   && /const x = cx \+ r \* Math\.cos\(theta\)/.test(arcSrc)
+   && /const y = cy - r \* Math\.sin\(theta\)/.test(arcSrc));
+ok("the hero dot is not spun through the lower semicircle", !/-sweep\.value \* 180/.test(arcSrc) && !/height: r \* 2/.test(arcSrc));
 
 console.log(`\n  ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

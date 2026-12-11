@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { RefreshControl, ScrollView, useWindowDimensions } from "react-native";
+import { RefreshControl, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { PulsePills } from "@/components/today/PulsePills";
@@ -17,14 +17,16 @@ import { ideasAreForming, normalizeActions } from "@/lib/actions";
 import { useActions, useLiveBoard, usePaperTest, useTradeIdeas } from "@/lib/board";
 import { currentMonthIST } from "@/lib/format";
 import { useMarketRegime, usePatterns, usePlaybook, useRankings, useSmcSetups } from "@/lib/queries";
-import { activeSignalCount, filledTradeSummary, signalsSummaryLine } from "@/lib/signals";
+import { activeSignalCount, filledTradeSummary, isSignalFinished, signalsSummaryLine } from "@/lib/signals";
 import { useAppStore } from "@/lib/store";
 import {
   expiryLine,
   expiryPulse,
+  heroFacts,
   holidayDates,
   isCashSessionOpen,
   isNearZone,
+  leadSector,
   liveSignalPulse,
   moodSummary,
   retestCount,
@@ -44,10 +46,6 @@ const DASH_PULSE: PulseLabel = { value: "—", label: "" };
 export default function HomeScreen() {
   const c = useColors();
   const router = useRouter();
-  const { height: windowHeight } = useWindowDimensions();
-  // Header above, floating tab bar below. The card fills what remains so the
-  // dial and the pills are the first screen, and the trade sections start under them.
-  const heroMin = Math.max(320, Math.min(620, windowHeight - 108 - TAB_BAR_CLEARANCE - 100));
   const month = currentMonthIST();
   const sizing = useAppStore((s) => s.sizing);
   const [now, setNow] = useState(() => Date.now());
@@ -99,6 +97,21 @@ export default function HomeScreen() {
 
   const signalPayload = signals.data;
   const signalList = signalPayload?.signals ?? [];
+  const activeIdeas = signalPayload ? signalList.filter((signal) => !isSignalFinished(signal.status)) : null;
+  const facts = heroFacts({
+    trailingHigh: mood.data?.trailing_high,
+    windowSessions: mood.data?.window_sessions,
+    niftyPrice: mood.data?.nifty_price,
+    sma50: mood.data?.sma50,
+    sma200: mood.data?.sma200,
+    above50: mood.data?.above_50dma,
+    above200: mood.data?.above_200dma,
+    bullish: snapshot ? snapshot.counts.bullish : null,
+    bearish: snapshot ? snapshot.counts.bearish : null,
+    leadSector: leadSector(snapshot?.bullish, snapshot?.bearish),
+    activeLongs: activeIdeas ? activeIdeas.filter((signal) => signal.side !== "bearish").length : null,
+    activeShorts: activeIdeas ? activeIdeas.filter((signal) => signal.side === "bearish").length : null,
+  });
   const filled = filledTradeSummary(signalList, signalPayload?.summary);
   const net = sessionNetPulse(filled.wins, filled.losses);
   const livePulse: PulseLabel = !signalPayload
@@ -239,7 +252,7 @@ export default function HomeScreen() {
           moodPending={mood.isPending && !moodReady}
           indices={indices}
           indicesPending={board.isPending && snapshot == null}
-          minHeight={heroMin}
+          facts={facts}
         />
         <PulsePills
           live={livePulse}

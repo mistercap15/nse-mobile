@@ -2,12 +2,16 @@ import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { gaugePosition, moodTint } from "@/components/MoodGauge";
+import { gaugePosition, indicatorDot, moodTint } from "@/components/MoodGauge";
 import { DarkColors, Type, useReducedMotion } from "@/lib/theme";
 
 // Semicircular Market Mood arc for the Today hero. The position uses the same
 // piecewise scale as MoodGauge, so the dot and the tested dial cannot disagree.
 // The label sits in the well; the dot stays on the rim.
+//
+// The dot is placed with indicatorDot (the same point the stroke is drawn
+// through). A rotated box the size of the full circle, spun the other way,
+// travels the lower semicircle and lands in the gap under the subtitle.
 
 const BANDS = [
   { label: "Extreme Fear", t0: 0, t1: 0.25 },
@@ -16,14 +20,11 @@ const BANDS = [
   { label: "Extreme Greed", t0: 0.75, t1: 1 },
 ] as const;
 
-function at(cx: number, cy: number, r: number, t: number): [number, number] {
-  const theta = Math.PI * (1 - t);
-  return [cx + r * Math.cos(theta), cy - r * Math.sin(theta)];
-}
+const DOT = 12;
 
 function arc(cx: number, cy: number, r: number, t0: number, t1: number): string {
-  const [x0, y0] = at(cx, cy, r, t0);
-  const [x1, y1] = at(cx, cy, r, t1);
+  const [x0, y0] = indicatorDot(cx, cy, r, t0);
+  const [x1, y1] = indicatorDot(cx, cy, r, t1);
   return `M${x0.toFixed(2)},${y0.toFixed(2)} A${r.toFixed(2)},${r.toFixed(2)} 0 0 1 ${x1.toFixed(2)},${y1.toFixed(2)}`;
 }
 
@@ -49,12 +50,29 @@ export function MoodArc({
   const r = Math.max(78, Math.min((w - sw) / 2 - 10, 116));
   const cx = w / 2;
   const cy = r + sw / 2 + 6;
-  const height = cy + 18;
+  // The endpoints sit on the baseline. Half the dot hangs below cy; this is
+  // the room that keeps that cap inside the gauge instead of the card below.
+  const height = cy + DOT;
   const gap = sw / 2 / (Math.PI * r);
 
-  const dotStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${-sweep.value * 180}deg` }],
-  }));
+  const dotStyle = useAnimatedStyle(() => {
+    // Same point as indicatorDot. Inlined so the sweep runs on the UI thread
+    // without calling across files. Screen y grows downward: y <= cy.
+    const theta = Math.PI * (1 - sweep.value);
+    const x = cx + r * Math.cos(theta);
+    const y = cy - r * Math.sin(theta);
+    return {
+      position: "absolute",
+      left: x - DOT / 2,
+      top: y - DOT / 2,
+      width: DOT,
+      height: DOT,
+      borderRadius: DOT / 2,
+      backgroundColor: tint,
+      borderWidth: 2,
+      borderColor: "#000000",
+    };
+  });
 
   const caption = known ? `${(pctOffHigh as number).toFixed(1)}% off the high` : "No reading yet";
 
@@ -81,35 +99,7 @@ export function MoodArc({
               );
             })}
           </Svg>
-          {known ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
-                  position: "absolute",
-                  left: cx - r,
-                  top: cy - r,
-                  width: r * 2,
-                  height: r * 2,
-                },
-                dotStyle,
-              ]}
-            >
-              <View
-                style={{
-                  position: "absolute",
-                  left: -6,
-                  top: r - 6,
-                  width: 12,
-                  height: 12,
-                  borderRadius: 6,
-                  backgroundColor: tint,
-                  borderWidth: 2,
-                  borderColor: "#000000",
-                }}
-              />
-            </Animated.View>
-          ) : null}
+          {known ? <Animated.View pointerEvents="none" style={dotStyle} /> : null}
           <View
             pointerEvents="none"
             style={{ position: "absolute", top: cy - r * 0.72, left: 28, right: 28, alignItems: "center" }}

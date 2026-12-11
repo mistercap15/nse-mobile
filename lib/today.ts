@@ -251,3 +251,188 @@ export function paperFraction(fills: number, target: number): number {
   if (!Number.isFinite(fills) || !Number.isFinite(target) || target <= 0) return 0;
   return Math.max(0, Math.min(1, fills / target));
 }
+
+// ── Today hero wash ─────────────────────────────────────────────────────────
+// The card's ambient colour follows the server's regime label. Loading and
+// Unknown stay on the bull's brand purple. These are paints, not a second
+// reading of the market — the word in the well is still the label the API sent.
+
+export const HERO_BRAND = "#292177";
+
+export interface HeroWash {
+  /** Brighter bloom behind the arc, and the card shadow. */
+  glow: string;
+  /** Top of the diagonal wash, a dark veil over the black card. */
+  top: string;
+  /** Mid stop, before the card falls back to black behind the index tiles. */
+  mid: string;
+  border: string;
+}
+
+const BRAND_WASH: HeroWash = {
+  glow: HERO_BRAND,
+  top: "rgba(41,33,119,0.55)",
+  mid: "rgba(41,33,119,0.16)",
+  border: "rgba(41,33,119,0.72)",
+};
+
+const MOOD_WASH: Record<string, HeroWash> = {
+  "Extreme Greed": {
+    glow: "#0F766E",
+    top: "rgba(15,118,110,0.62)",
+    mid: "rgba(6,78,59,0.28)",
+    border: "rgba(45,212,191,0.45)",
+  },
+  Greed: {
+    glow: "#166534",
+    top: "rgba(22,101,52,0.62)",
+    mid: "rgba(20,83,45,0.26)",
+    border: "rgba(74,222,128,0.40)",
+  },
+  Fear: {
+    glow: "#9A3412",
+    top: "rgba(154,52,18,0.62)",
+    mid: "rgba(124,45,18,0.28)",
+    border: "rgba(251,146,60,0.45)",
+  },
+  "Extreme Fear": {
+    glow: "#991B1B",
+    top: "rgba(153,27,27,0.66)",
+    mid: "rgba(69,10,10,0.32)",
+    border: "rgba(248,113,113,0.45)",
+  },
+};
+
+export function heroMoodWash(label: string | null | undefined): HeroWash {
+  if (!label) return BRAND_WASH;
+  return MOOD_WASH[label] ?? BRAND_WASH;
+}
+
+// ── Today hero facts ────────────────────────────────────────────────────────
+// A compact row under the dial. Every value is a field the screen already
+// has: the regime payload, the live board's bull/bear counts, the heavier
+// side's sector, or the open ideas' long/short split. Missing data is left
+// out — a dash would look like a reading.
+
+export interface HeroFact {
+  label: string;
+  value: string;
+}
+
+export interface HeroFactInput {
+  trailingHigh?: number | null;
+  windowSessions?: number | null;
+  niftyPrice?: number | null;
+  sma50?: number | null;
+  sma200?: number | null;
+  above50?: boolean | null;
+  above200?: boolean | null;
+  bullish?: number | null;
+  bearish?: number | null;
+  leadSector?: string | null;
+  activeLongs?: number | null;
+  activeShorts?: number | null;
+}
+
+function finite(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n);
+}
+
+function inr(n: number): string {
+  return Math.round(n).toLocaleString("en-IN");
+}
+
+function signedPct(n: number): string {
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(1)}%`;
+}
+
+/** Percent the price sits from an MA. Null when either input can't support it. */
+function maDistance(price: number | null | undefined, sma: number | null | undefined): number | null {
+  if (!finite(price) || !finite(sma) || sma === 0) return null;
+  return ((price - sma) / sma) * 100;
+}
+
+function maWord(above: boolean | null | undefined, distance: number | null): string | null {
+  if (distance != null) return signedPct(distance);
+  if (above === true) return "Above";
+  if (above === false) return "Below";
+  return null;
+}
+
+function dmaFact(input: HeroFactInput): HeroFact | null {
+  const left = maWord(input.above50, maDistance(input.niftyPrice, input.sma50));
+  const right = maWord(input.above200, maDistance(input.niftyPrice, input.sma200));
+  if (left && right) return { label: "50 · 200 DMA", value: `${left} · ${right}` };
+  if (left) return { label: "50 DMA", value: left };
+  if (right) return { label: "200 DMA", value: right };
+  return null;
+}
+
+/** Sector named most often on the heavier of the two live-board sides. */
+export function leadSector(
+  bullish: readonly { sector?: string | null }[] | null | undefined,
+  bearish: readonly { sector?: string | null }[] | null | undefined,
+): string | null {
+  const bulls = bullish ?? [];
+  const bears = bearish ?? [];
+  const rows = bears.length > bulls.length ? bears : bulls;
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const sector = row.sector?.trim();
+    if (!sector) continue;
+    counts.set(sector, (counts.get(sector) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let n = 0;
+  for (const [sector, count] of counts) {
+    if (count > n) {
+      best = sector;
+      n = count;
+    }
+  }
+  return best;
+}
+
+/** Up to three facts, in reading order. Later sources fill a hole, they don't pile on. */
+export function heroFacts(input: HeroFactInput | null | undefined): HeroFact[] {
+  if (!input) return [];
+  const facts: HeroFact[] = [];
+
+  if (finite(input.trailingHigh)) {
+    const sessions = finite(input.windowSessions) && input.windowSessions > 0
+      ? Math.round(input.windowSessions)
+      : null;
+    facts.push({
+      label: sessions ? `${sessions}d high` : "Trail high",
+      value: inr(input.trailingHigh),
+    });
+  }
+
+  const dma = dmaFact(input);
+  if (dma) facts.push(dma);
+
+  if (finite(input.bullish) && finite(input.bearish)) {
+    facts.push({
+      label: "Bull · bear",
+      value: `${Math.round(input.bullish)} · ${Math.round(input.bearish)}`,
+    });
+  }
+
+  const sector = input.leadSector?.trim();
+  if (facts.length < 3 && sector) facts.push({ label: "Lead sector", value: sector });
+
+  if (
+    facts.length < 3
+    && finite(input.activeLongs)
+    && finite(input.activeShorts)
+    && input.activeLongs + input.activeShorts > 0
+  ) {
+    facts.push({
+      label: "Long · short",
+      value: `${Math.round(input.activeLongs)} · ${Math.round(input.activeShorts)}`,
+    });
+  }
+
+  return facts.slice(0, 3);
+}
