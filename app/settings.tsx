@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { BullMark } from "@/components/BullMark";
 import { CapitalPanel } from "@/components/setups/Capital";
 import { Badge, Button, Card, Label, SectionHeader, Segmented } from "@/components/ui";
 import { signOut } from "@/lib/client";
@@ -101,23 +102,9 @@ export default function SettingsScreen() {
         {/* Identity. Only bottom padding — the ScrollView already supplies the
             top inset, and doubling them left a visible gap under the header. */}
         <View style={{ alignItems: "center", paddingBottom: Spacing.lg }}>
-          <View
-            style={{
-              width: 62,
-              height: 62,
-              borderRadius: Radius.lg,
-              backgroundColor: c.accentBg,
-              borderWidth: 1,
-              borderColor: c.accent,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons name="trending-up" size={28} color={c.accent} />
-          </View>
-          <Text style={{ color: c.text, fontSize: 24, fontWeight: "800", marginTop: Spacing.md }}>
+          <BullMark size={72} />
+          <Text style={{ color: c.text, fontSize: 24, fontWeight: "800", marginTop: Spacing.md, letterSpacing: -0.4 }}>
             {APP_TITLE}
-            <Text style={{ color: c.accent }}>.</Text>
           </Text>
           <Text style={{ fontSize: 13, fontWeight: "700", marginTop: 3 }}>
             <Text style={{ color: c.dim }}>by </Text>
