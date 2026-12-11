@@ -1,210 +1,255 @@
-import React from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { RefreshControl, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { ConnectionBanner } from "@/components/ConnectionBanner";
-import { MarketMoodCard, RegimeBanner } from "@/components/Banners";
-import { Hero } from "@/components/Hero";
-import { StockRow } from "@/components/StockRow";
-import { Card, ErrorState, SectionHeader, SkeletonScreen } from "@/components/ui";
-import { useMarketRegime, useRankings, useSession } from "@/lib/queries";
+import { PulsePills } from "@/components/today/PulsePills";
+import { TodayHero } from "@/components/today/TodayHero";
+import {
+  ActNowSection,
+  PaperTestSection,
+  PlaybookSection,
+  SessionRecapSection,
+  SetupsSection,
+  shortlistDetail,
+  type PlaybookRow,
+} from "@/components/today/TodaySections";
+import { ideasAreForming, normalizeActions } from "@/lib/actions";
+import { useActions, useLiveBoard, usePaperTest, useTradeIdeas } from "@/lib/board";
+import { currentMonthIST } from "@/lib/format";
+import { useMarketRegime, usePatterns, usePlaybook, useRankings, useSmcSetups } from "@/lib/queries";
+import { activeSignalCount, filledTradeSummary, signalsSummaryLine } from "@/lib/signals";
 import { useAppStore } from "@/lib/store";
-import { MONTH_FULL, currentMonthIST, num, pct, untilExpiry } from "@/lib/format";
-import { Radius, Spacing, TAB_BAR_CLEARANCE, deltaColor, useColors } from "@/lib/theme";
+import {
+  expiryLine,
+  expiryPulse,
+  holidayDates,
+  isCashSessionOpen,
+  isNearZone,
+  liveSignalPulse,
+  moodSummary,
+  retestCount,
+  sessionNetPulse,
+  topActions,
+  topNearZone,
+  zonePulse,
+  type PulseLabel,
+} from "@/lib/today";
+import { Spacing, TAB_BAR_CLEARANCE, useColors } from "@/lib/theme";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Overview. The month you're in, what it favours, and one tap into each tool.
-// Everything here is snapshot-derived, so the whole screen works without Upstox.
-// ─────────────────────────────────────────────────────────────────────────────
+// Today. A calm market-mood hero, then the few things worth opening — live
+// actions while the cash market is open, the month's playbook once it has closed.
 
-const QUICK_LINKS: {
-  href: string;
-  label: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-}[] = [
-  { href: "/season?panel=rankings", label: "Rankings", icon: "podium-outline" },
-  { href: "/season?panel=playbook", label: "Playbook", icon: "flash-outline" },
-  { href: "/season?panel=screener", label: "Screener", icon: "funnel-outline" },
-  { href: "/season?panel=backtest", label: "Backtest", icon: "trending-up-outline" },
-];
+const DASH_PULSE: PulseLabel = { value: "—", label: "" };
 
 export default function HomeScreen() {
   const c = useColors();
   const router = useRouter();
+  const { height: windowHeight } = useWindowDimensions();
+  // Header above, floating tab bar below. The card fills what remains so the
+  // dial and the pills are the first screen, and the trade sections start under them.
+  const heroMin = Math.max(320, Math.min(620, windowHeight - 108 - TAB_BAR_CLEARANCE - 100));
   const month = currentMonthIST();
-  const recent = useAppStore((s) => s.recentStocks);
-  const session = useSession();
+  const sizing = useAppStore((s) => s.sizing);
+  const [now, setNow] = useState(() => Date.now());
+  const [pulling, setPulling] = useState(false);
 
-  const { data, isLoading, isRefetching, error, refetch } = useRankings(month, "ALL", 50);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
 
-  // Display-only context, on its own query so a slow or dead Upstox never holds
-  // up the overview above it.
   const mood = useMarketRegime();
+  const rankings = useRankings(month, "ALL", 50);
+  const { board } = useLiveBoard(true);
+  const actionsQuery = useActions(true);
+  const { signals } = useTradeIdeas(true);
+  const paper = usePaperTest(true);
+  const smc = useSmcSetups("15m");
+  const patterns = usePatterns("15m");
+  const playbook = usePlaybook(month, sizing, 6, true);
 
-  const top = data?.top_stocks ?? [];
-  const avgWR = top.length
-    ? top.reduce((a, s) => a + (s.win_rate ?? 0), 0) / top.length
+  const snapshot = board.data;
+  const holidays = holidayDates(rankings.data?.calendar?.events);
+  const open = isCashSessionOpen(
+    now,
+    holidays,
+    snapshot ? { market_state: snapshot.market_state, mode: snapshot.mode } : null,
+  );
+
+  const moodReady = mood.data != null;
+  const label = mood.data?.regime_label ?? "Unknown";
+  const summary = moodReady
+    ? moodSummary(mood.data)
+    : mood.isError
+      ? "Market mood is unavailable right now."
+      : "Reading the Nifty's distance from its high.";
+
+  const indices = [
+    {
+      name: "Nifty 50",
+      ltp: snapshot?.indices.nifty?.ltp ?? null,
+      changePct: snapshot?.indices.nifty?.change_pct ?? null,
+    },
+    {
+      name: "Bank Nifty",
+      ltp: snapshot?.indices.banknifty?.ltp ?? null,
+      changePct: snapshot?.indices.banknifty?.change_pct ?? null,
+    },
+  ];
+
+  const signalPayload = signals.data;
+  const signalList = signalPayload?.signals ?? [];
+  const filled = filledTradeSummary(signalList, signalPayload?.summary);
+  const net = sessionNetPulse(filled.wins, filled.losses);
+  const livePulse: PulseLabel = !signalPayload
+    ? { value: "—", label: open ? "Live signals" : "Session net" }
+    : open
+      ? liveSignalPulse(activeSignalCount(signalList))
+      : net;
+
+  const near = (smc.data?.setups ?? []).filter(isNearZone);
+  const setupsPulse: PulseLabel = smc.data ? zonePulse(near.length) : { ...DASH_PULSE, label: "Near a zone" };
+  const expiry = rankings.data?.calendar?.expiry;
+  const expiryReady = rankings.data != null;
+  const expiryPill: PulseLabel = expiryReady ? expiryPulse(expiry?.daysAway) : { ...DASH_PULSE, label: "To expiry" };
+
+  const playbookRows: PlaybookRow[] = [];
+  let playbookEmpty: string | null = null;
+  const picks = playbook.data?.picks ?? [];
+  const shortlist = playbook.data?.shortlist ?? [];
+  if (picks.length) {
+    for (const pick of picks.slice(0, 3)) {
+      playbookRows.push({
+        symbol: pick.symbol,
+        band: pick.band,
+        conviction: pick.conviction,
+        detail: pick.sector || "Playbook pick",
+      });
+    }
+  } else if (shortlist.length) {
+    for (const row of shortlist.slice(0, 3)) {
+      playbookRows.push({
+        symbol: row.symbol,
+        band: "EDGE",
+        conviction: row.edge,
+        detail: shortlistDetail(row.winRate, row.medianReturn),
+      });
+    }
+  } else if (playbook.isError) {
+    playbookEmpty = "The playbook didn't load. Pull to refresh.";
+  } else if (playbook.data) {
+    playbookEmpty = "No playbook picks this month.";
+  }
+
+  const score = paper.data;
+  const breadth = snapshot
+    ? `${snapshot.counts.bullish} bullish · ${snapshot.counts.bearish} bearish`
     : null;
-  const significant = top.filter((s) => s.sig?.significant).length;
+
+  const onRefresh = () => {
+    setPulling(true);
+    void Promise.all([
+      mood.refetch(),
+      rankings.refetch(),
+      board.refetch(),
+      actionsQuery.refetch(),
+      signals.refetch(),
+      paper.refetch(),
+      smc.refetch(),
+      patterns.refetch(),
+      playbook.refetch(),
+    ]).finally(() => setPulling(false));
+  };
+
+  const go = (href: string) => {
+    router.push(href as never);
+  };
+
+  const act = (
+    <ActNowSection
+      key="act"
+      forming={ideasAreForming(actionsQuery.data?.updated_at, now)}
+      pending={actionsQuery.isPending && actionsQuery.data == null}
+      rows={topActions(normalizeActions(actionsQuery.data))}
+      onPress={() => go("/live")}
+    />
+  );
+  const setups = (
+    <SetupsSection
+      key="setups"
+      pending={smc.isPending && smc.data == null}
+      setups={topNearZone(smc.data?.setups ?? [])}
+      totalNear={near.length}
+      patternsPending={patterns.isPending && patterns.data == null}
+      retests={patterns.isError && patterns.data == null ? null : patterns.data ? retestCount(patterns.data.hits) : null}
+      onPress={() => go("/setups")}
+    />
+  );
+  const book = (
+    <PlaybookSection
+      key="playbook"
+      pending={playbook.isPending && playbook.data == null}
+      regime={
+        rankings.data?.regime?.label
+        ?? (rankings.isPending ? "This month" : null)
+      }
+      expiry={
+        rankings.isPending && rankings.data == null
+          ? "Checking the expiry"
+          : expiryLine(expiry?.daysAway, expiry?.date)
+      }
+      rows={playbookRows}
+      empty={playbookEmpty}
+      onPress={() => go("/season?panel=playbook")}
+    />
+  );
+  const recap = (
+    <SessionRecapSection
+      key="recap"
+      pending={signals.isPending && signalPayload == null}
+      summary={signalPayload ? signalsSummaryLine(filled) : "No session record yet."}
+      breadth={breadth}
+      onPress={() => go("/live")}
+    />
+  );
+  const paperBar = (
+    <PaperTestSection
+      key="paper"
+      pending={paper.isPending && score === undefined}
+      fills={score ? score.totals.fills : null}
+      target={score ? score.target_trades : null}
+      missing={!paper.isError && score == null}
+      unavailable={paper.isError && score == null}
+      onPress={() => go("/live?segment=paper")}
+    />
+  );
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
-        refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.accent} />
-        }
+        contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, paddingBottom: TAB_BAR_CLEARANCE }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />}
       >
-        <ConnectionBanner />
-
-        <Hero
-          eyebrow="Current month"
-          title={MONTH_FULL[month - 1]}
-          accentWord={data?.regime?.label}
-          tone={data?.regime ? (data.regime.riskOn ? c.green : c.red) : c.accent}
-          subtitle={
-            data?.calendar?.expiry
-              ? `F&O expiry in ${data.calendar.expiry.daysAway} days · ${data.calendar.expiry.date}`
-              : "Seasonal edge across the F&O universe"
-          }
-          stats={
-            top.length
-              ? [
-                  { label: "Candidates", value: num(top.length) },
-                  {
-                    label: "Avg win rate",
-                    value: avgWR != null ? `${avgWR.toFixed(0)}%` : "—",
-                    color: c.green,
-                  },
-                  { label: "Significant", value: `${significant}/${top.length}`, color: c.accent },
-                ]
-              : undefined
-          }
+        <TodayHero
+          open={open}
+          label={moodReady ? label : "Unknown"}
+          pctOffHigh={mood.data?.pct_off_high ?? null}
+          summary={summary}
+          moodPending={mood.isPending && !moodReady}
+          indices={indices}
+          indicesPending={board.isPending && snapshot == null}
+          minHeight={heroMin}
         />
-
-        {isLoading ? (
-          <View style={{ marginTop: Spacing.lg }}>
-            <SkeletonScreen hero stats={0} usedAbove={90} />
-          </View>
-        ) : error ? (
-          <ErrorState message={(error as Error).message} onRetry={refetch} />
-        ) : (
-          <>
-            <View style={{ marginTop: Spacing.md }}>
-              <RegimeBanner regime={data?.regime} />
-            </View>
-
-            {/* Quick links */}
-            <SectionHeader title="Jump to" icon="apps" />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm }}>
-              {QUICK_LINKS.map((l) => (
-                <Pressable
-                  key={l.href}
-                  onPress={() => router.push(l.href as never)}
-                  style={({ pressed }) => ({
-                    flexBasis: "47%",
-                    flexGrow: 1,
-                    opacity: pressed ? 0.7 : 1,
-                  })}
-                >
-                  <Card style={{ padding: Spacing.md, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <View
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: Radius.sm,
-                        backgroundColor: c.accentBg,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Ionicons name={l.icon} size={16} color={c.accent} />
-                    </View>
-                    <Text style={{ color: c.text, fontSize: 13, fontWeight: "700" }}>{l.label}</Text>
-                  </Card>
-                </Pressable>
-              ))}
-            </View>
-
-            <SectionHeader
-              icon="trophy"
-              title={`Top ${MONTH_FULL[month - 1]} names`}
-              right={
-                <Pressable onPress={() => router.push("/season?panel=rankings" as never)}>
-                  <Text style={{ color: c.accent, fontSize: 11, fontWeight: "700" }}>See all</Text>
-                </Pressable>
-              }
-            />
-            <View style={{ gap: Spacing.sm }}>
-              {top.slice(0, 5).map((s, i) => (
-                <StockRow key={s.symbol} stock={s} rank={i + 1} />
-              ))}
-            </View>
-
-            {data?.avoid_stocks?.length ? (
-              <>
-                <SectionHeader title="Worth avoiding" icon="warning" tint={c.red} />
-                <Card style={{ padding: Spacing.md }}>
-                  {data.avoid_stocks.slice(0, 4).map((s) => (
-                    <Pressable
-                      key={s.symbol}
-                      onPress={() => router.push(`/stock/${s.symbol}` as never)}
-                      style={{
-                        flexDirection: "row",
-                        justifyContent: "space-between",
-                        paddingVertical: 6,
-                      }}
-                    >
-                      <Text style={{ color: c.soft, fontSize: 12, fontWeight: "600" }}>
-                        {s.symbol}
-                      </Text>
-                      <Text style={{ color: deltaColor(c, s.median_return), fontSize: 12, fontWeight: "700" }}>
-                        {pct(s.median_return)} · {s.win_rate?.toFixed(0)}% WR
-                      </Text>
-                    </Pressable>
-                  ))}
-                </Card>
-              </>
-            ) : null}
-
-            {recent.length ? (
-              <>
-                <SectionHeader title="Recently viewed" icon="time" />
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {recent.map((s) => (
-                    <Pressable
-                      key={s}
-                      onPress={() => router.push(`/stock/${s}` as never)}
-                      style={{
-                        paddingVertical: 7,
-                        paddingHorizontal: 12,
-                        borderRadius: Radius.sm,
-                        borderWidth: 1,
-                        borderColor: c.border,
-                        backgroundColor: c.card,
-                      }}
-                    >
-                      <Text style={{ color: c.soft, fontSize: 12, fontWeight: "600" }}>{s}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </>
-            ) : null}
-
-            {/* Market Mood — last, deliberately. It is context for reading
-                everything above it, not a headline, and it is the one block on
-                this screen that needs Upstox to be reachable. */}
-            <SectionHeader title="Market mood" icon="speedometer" tint={c.accent} />
-            <MarketMoodCard mood={mood.data} />
-
-            {session.data?.expiresAt ? (
-              <Text style={{ color: c.dim, fontSize: 10, marginTop: Spacing.xl, textAlign: "center" }}>
-                Session ends in {untilExpiry(session.data.expiresAt)} · re-login at 03:30 IST
-              </Text>
-            ) : null}
-          </>
-        )}
+        <PulsePills
+          live={livePulse}
+          liveTone={open || !signalPayload ? null : net.net}
+          setups={setupsPulse}
+          expiry={expiryPill}
+          onLive={() => go("/live")}
+          onSetups={() => go("/setups")}
+          onSeason={() => go("/season")}
+        />
+        {open ? [act, setups, book, paperBar] : [book, setups, recap, paperBar]}
       </ScrollView>
     </SafeAreaView>
   );
