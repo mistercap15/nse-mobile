@@ -85,6 +85,7 @@ function Gate() {
           <Stack.Screen name="research/sector-rotation" options={{ title: "Sector Rotation" }} />
           <Stack.Screen name="research/calendar" options={{ title: "Calendar" }} />
           <Stack.Screen name="research/backtest" options={{ title: "Backtest" }} />
+          <Stack.Screen name="mcx" options={{ title: "Auto MCX" }} />
         </Stack>
       ) : (
         <LoginScreen onAuthenticated={handleAuthed} />

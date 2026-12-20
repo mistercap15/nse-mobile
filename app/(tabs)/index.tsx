@@ -10,12 +10,14 @@ import {
   PlaybookSection,
   SessionRecapSection,
   SetupsSection,
+  AutoMcxSection,
   shortlistDetail,
   type PlaybookRow,
 } from "@/components/today/TodaySections";
 import { ideasAreForming, normalizeActions } from "@/lib/actions";
 import { useActions, useLiveBoard, usePaperTest, useTradeIdeas } from "@/lib/board";
 import { currentMonthIST } from "@/lib/format";
+import { useMcxStatus } from "@/lib/mcxApi";
 import { useMarketRegime, usePatterns, usePlaybook, useRankings, useSmcSetups } from "@/lib/queries";
 import { activeSignalCount, filledTradeSummary, isSignalFinished, signalsSummaryLine } from "@/lib/signals";
 import { useAppStore } from "@/lib/store";
@@ -65,6 +67,7 @@ export default function HomeScreen() {
   const smc = useSmcSetups("15m");
   const patterns = usePatterns("15m");
   const playbook = usePlaybook(month, sizing, 6, true);
+  const mcx = useMcxStatus(true);
 
   const snapshot = board.data;
   const holidays = holidayDates(rankings.data?.calendar?.events);
@@ -171,6 +174,7 @@ export default function HomeScreen() {
       smc.refetch(),
       patterns.refetch(),
       playbook.refetch(),
+      mcx.refetch(),
     ]).finally(() => setPulling(false));
   };
 
@@ -236,6 +240,17 @@ export default function HomeScreen() {
       onPress={() => go("/live?segment=paper")}
     />
   );
+  const mcxBar = (
+    <AutoMcxSection
+      key="mcx"
+      pending={mcx.isPending && mcx.data == null}
+      mode={mcx.data?.mode ?? null}
+      armed={mcx.data?.armed ?? null}
+      connected={Boolean(mcx.data?.connected)}
+      todayPnl={mcx.data?.summary.today_pnl ?? null}
+      onPress={() => go("/mcx")}
+    />
+  );
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
@@ -263,7 +278,7 @@ export default function HomeScreen() {
           onSetups={() => go("/setups")}
           onSeason={() => go("/season")}
         />
-        {open ? [act, setups, book, paperBar] : [book, setups, recap, paperBar]}
+        {open ? [mcxBar, act, setups, book, paperBar] : [mcxBar, book, setups, recap, paperBar]}
       </ScrollView>
     </SafeAreaView>
   );

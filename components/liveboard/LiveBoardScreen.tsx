@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { PAPER_NOTE, isPaperTest } from "@/lib/actions";
 import { boardErrorInfo, cachedActions, cachedBoard, cachedFlow, cachedPaperTest, cachedSignals, useActions, useLiveBoard, usePaperTest, useTradeIdeas, useZonesBoard } from "@/lib/board";
 import { funnelSummaryLine, shouldShowBoardLoader } from "@/lib/boardGeometry";
@@ -66,6 +67,7 @@ function IndexChip({
 
 export function LiveBoardScreen() {
   const c = useColors();
+  const router = useRouter();
   const params = useLocalSearchParams<{ segment?: string | string[] }>();
   const [segment, setSegment] = useState<LiveSegment>(() => explicitSegment(params.segment) ?? "actions");
   const [ideaFilter, setIdeaFilter] = useState<SignalFilter>("all");
@@ -223,6 +225,22 @@ export function LiveBoardScreen() {
           bearish: snapshot?.counts.bearish,
         })}
       </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open Auto MCX"
+        onPress={() => router.push("/mcx" as never)}
+        style={({ pressed }) => [
+          styles.mcxLink,
+          { borderColor: c.border, backgroundColor: c.card, opacity: pressed ? 0.8 : 1 },
+        ]}
+      >
+        <Ionicons name="diamond-outline" size={16} color={c.amber} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }}>Auto MCX</Text>
+          <Text style={{ color: c.dim, fontSize: 11, marginTop: 2 }}>Gold Mini · Silver Mini · paper first</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={c.dim} />
+      </Pressable>
       <View style={{ marginTop: Spacing.sm }}>
         <Segmented<LiveSegment> scroll value={segment} onChange={setSegment} options={SEGMENTS} />
       </View>
@@ -235,6 +253,16 @@ export function LiveBoardScreen() {
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", gap: Spacing.sm },
+  mcxLink: {
+    marginTop: Spacing.sm,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   chip: { flex: 1, borderWidth: 1, borderRadius: Radius.md, paddingVertical: 8, paddingHorizontal: 10 },
   count: {
     flex: 1,
