@@ -362,6 +362,46 @@ export function PaperTestSection({
   );
 }
 
+export function AutoMcxSection({
+  pending,
+  mode,
+  armed,
+  connected,
+  todayPnl,
+  onPress,
+}: {
+  pending: boolean;
+  mode: string | null;
+  armed: boolean | null;
+  connected: boolean;
+  todayPnl: number | null;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  const line = !connected
+    ? "Waiting for Droplet connection"
+    : `${mode ?? "PAPER"}${armed ? " · armed" : " · disarmed"}`;
+  return (
+    <Section title="Auto MCX" icon="diamond" onPress={onPress}>
+      {pending ? (
+        <View style={{ marginTop: Spacing.md }}>
+          <Skeleton height={16} />
+        </View>
+      ) : (
+        <>
+          <Text style={{ color: connected ? c.text : c.amber, fontSize: 14, fontWeight: "700", marginTop: Spacing.md }}>
+            {line}
+          </Text>
+          <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", marginTop: 6 }}>
+            Gold Mini · Silver Mini · T2-B1 prior-day breakout
+            {todayPnl != null ? ` · today ${todayPnl >= 0 ? "+" : ""}${Math.round(todayPnl)}` : ""}
+          </Text>
+        </>
+      )}
+    </Section>
+  );
+}
+
 export function shortlistDetail(winRate: number | null | undefined, median: number | null | undefined): string {
   const wr = typeof winRate === "number" && Number.isFinite(winRate) ? `${Math.round(winRate)}% win` : null;
   const med = typeof median === "number" && Number.isFinite(median) ? pct(median) : null;

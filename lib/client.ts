@@ -77,11 +77,16 @@ interface RequestOptions {
    * from that origin does not sign the user out.
    */
   base?: string;
+  /**
+   * Attach the PIN bearer even when `base` points at another origin. A 401
+   * from that origin still does not sign the user out of the dashboard.
+   */
+  sendAuth?: boolean;
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { params, method = "GET", body, timeoutMs = 60_000, base } = opts;
-  const anonymous = opts.anonymous || Boolean(base);
+  const anonymous = opts.anonymous || (Boolean(base) && !opts.sendAuth);
 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
