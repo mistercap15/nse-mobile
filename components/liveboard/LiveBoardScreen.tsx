@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { PAPER_NOTE, isPaperTest } from "@/lib/actions";
 import { boardErrorInfo, cachedActions, cachedBoard, cachedFlow, cachedPaperTest, cachedSignals, useActions, useLiveBoard, usePaperTest, useTradeIdeas, useZonesBoard } from "@/lib/board";
+import { biasHref } from "@/lib/bias";
 import { funnelSummaryLine, shouldShowBoardLoader } from "@/lib/boardGeometry";
 import type { SignalFilter } from "@/lib/signals";
 import { num, pct } from "@/lib/format";
@@ -129,6 +130,9 @@ export function LiveBoardScreen() {
             shortlist={shortlist ?? data.counts.bullish + data.counts.bearish}
             bullish={data.counts.bullish}
             bearish={data.counts.bearish}
+            onShortlist={() => router.push(biasHref("bull") as never)}
+            onBull={() => router.push(biasHref("bull") as never)}
+            onBear={() => router.push(biasHref("bear") as never)}
           />
         </View>
         {actions?.updated_at ? (

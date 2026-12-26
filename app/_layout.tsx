@@ -78,6 +78,7 @@ function Gate() {
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="rankings" options={{ title: "Rankings" }} />
           <Stack.Screen name="stock/[symbol]" options={{ title: "Stock" }} />
+          <Stack.Screen name="board/bias" options={{ title: "Bull & Bear" }} />
           <Stack.Screen name="board/[symbol]" options={{ title: "Live Board" }} />
           <Stack.Screen name="research/live-board" options={{ title: "Live Board" }} />
           <Stack.Screen name="research/trade-ideas" options={{ title: "Trade ideas" }} />
