@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -276,6 +276,18 @@ export function UnderlineTabBar<T extends string>({
   scroll?: boolean;
 }) {
   const c = useColors();
+  const scroller = useRef<ScrollView>(null);
+  const layouts = useRef<Record<string, { x: number; w: number }>>({});
+  const viewport = useRef(0);
+
+  useEffect(() => {
+    if (!scroll) return;
+    const box = layouts.current[value];
+    if (!box || viewport.current <= 0) return;
+    const target = Math.max(0, box.x - 16);
+    scroller.current?.scrollTo({ x: target, animated: true });
+  }, [scroll, value]);
+
   const row = (
     <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: c.border }}>
       {options.map((o) => {
@@ -284,6 +296,9 @@ export function UnderlineTabBar<T extends string>({
           <Pressable
             key={o.value}
             onPress={() => onChange(o.value)}
+            onLayout={(e) => {
+              layouts.current[o.value] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width };
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, minHeight: 44, justifyContent: "flex-end" }}
@@ -305,7 +320,11 @@ export function UnderlineTabBar<T extends string>({
     </View>
   );
   if (!scroll) return row;
-  return <FadingScrollRow background={c.bg}>{row}</FadingScrollRow>;
+  return (
+    <View onLayout={(e) => { viewport.current = e.nativeEvent.layout.width; }}>
+      <FadingScrollRow background={c.bg} scrollRef={scroller}>{row}</FadingScrollRow>
+    </View>
+  );
 }
 
 export function TrackSelector<T extends string>({
@@ -391,7 +410,15 @@ function fadeStops(hex: string): { solid: string; clear: string } {
   return { solid: `rgba(${rgb},1)`, clear: `rgba(${rgb},0)` };
 }
 
-export function FadingScrollRow({ children, background }: { children: React.ReactNode; background: string }) {
+export function FadingScrollRow({
+  children,
+  background,
+  scrollRef,
+}: {
+  children: React.ReactNode;
+  background: string;
+  scrollRef?: React.RefObject<ScrollView | null>;
+}) {
   const metrics = useRef({ x: 0, viewport: 0, content: 0 });
   const [edges, setEdges] = useState({ left: false, right: false });
   const [height, setHeight] = useState(0);
@@ -405,6 +432,7 @@ export function FadingScrollRow({ children, background }: { children: React.Reac
   return (
     <View>
       <ScrollView
+        ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}

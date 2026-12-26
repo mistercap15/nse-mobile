@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UnderlineTabBar } from "@/components/ui";
+import { SwipePager } from "@/components/SwipePager";
 import { PlaybookPanel } from "@/components/setups/Playbook";
 import RankingsScreen from "@/app/rankings";
 import CalendarScreen from "@/app/research/calendar";
@@ -11,8 +12,6 @@ import ScreenerScreen from "@/app/research/screener";
 import BacktestScreen from "@/app/research/backtest";
 import { Spacing, TAB_BAR_CLEARANCE, useColors } from "@/lib/theme";
 
-// Seasonal tools on one tab. The pill row stays put; the selected tool fills
-// the rest of the screen and scrolls on its own, clear of the floating tab bar.
 const PANELS = ["playbook", "rankings", "calendar", "sectors", "screener", "backtest"] as const;
 type Panel = (typeof PANELS)[number];
 
@@ -41,33 +40,40 @@ export default function SeasonScreen() {
   }, [params.panel]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm }}>
-        <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
+    <SwipePager
+      index={PANELS.indexOf(panel)}
+      count={PANELS.length}
+      onIndex={(next) => setPanel(PANELS[next])}
+      style={{ backgroundColor: c.bg }}
+    >
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm }}>
+          <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
+        </View>
+        <View style={{ flex: 1, marginTop: Spacing.sm }}>
+          {panel === "playbook" ? (
+            <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
+                keyboardShouldPersistTaps="handled"
+              >
+                <PlaybookPanel />
+              </ScrollView>
+            </SafeAreaView>
+          ) : panel === "rankings" ? (
+            <RankingsScreen embedded />
+          ) : panel === "calendar" ? (
+            <CalendarScreen embedded />
+          ) : panel === "sectors" ? (
+            <SectorRotationScreen embedded />
+          ) : panel === "screener" ? (
+            <ScreenerScreen embedded />
+          ) : (
+            <BacktestScreen embedded />
+          )}
+        </View>
       </View>
-      <View style={{ flex: 1, marginTop: Spacing.sm }}>
-        {panel === "playbook" ? (
-          <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
-            <ScrollView
-              style={{ flex: 1 }}
-              contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
-              keyboardShouldPersistTaps="handled"
-            >
-              <PlaybookPanel />
-            </ScrollView>
-          </SafeAreaView>
-        ) : panel === "rankings" ? (
-          <RankingsScreen embedded />
-        ) : panel === "calendar" ? (
-          <CalendarScreen embedded />
-        ) : panel === "sectors" ? (
-          <SectorRotationScreen embedded />
-        ) : panel === "screener" ? (
-          <ScreenerScreen embedded />
-        ) : (
-          <BacktestScreen embedded />
-        )}
-      </View>
-    </View>
+    </SwipePager>
   );
 }

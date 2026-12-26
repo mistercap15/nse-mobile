@@ -88,9 +88,10 @@ export function TodayHero({
       {box.w > 0 ? (
         <Svg key={glowId} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
-            <RadialGradient id={glowId} cx={box.w * 0.5} cy={0} rx={box.w * 0.9} ry={box.h * 0.62} fx={box.w * 0.5} fy={0}>
-              <Stop offset="0" stopColor={wash.glow} stopOpacity={isDark ? "0.34" : "0.28"} />
-              <Stop offset="0.48" stopColor={wash.glow} stopOpacity="0.08" />
+            <RadialGradient id={glowId} cx="50%" cy="0%" rx="70%" ry="48%" fx="50%" fy="0%">
+              <Stop offset="0" stopColor={wash.glow} stopOpacity={isDark ? "0.28" : "0.20"} />
+              <Stop offset="0.55" stopColor={wash.glow} stopOpacity="0.06" />
+              <Stop offset="0.82" stopColor={wash.glow} stopOpacity="0" />
               <Stop offset="1" stopColor={wash.glow} stopOpacity="0" />
             </RadialGradient>
           </Defs>
@@ -154,7 +155,7 @@ export function TodayHero({
 }
 
 const styles = StyleSheet.create({
-  shadow: { overflow: "hidden" },
+  shadow: { overflow: "visible" },
   body: {
     paddingTop: Spacing.md,
     paddingHorizontal: Spacing.md,

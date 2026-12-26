@@ -1,25 +1,22 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import { Pressable, Text, View } from "react-native";
 import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
-import { Badge, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
+import { WinRateRing } from "@/components/visuals";
 import { ACTION_STATE_LABEL, ZONES_FORMING } from "@/lib/actions";
 import { pct } from "@/lib/format";
-import { paperProgress } from "@/lib/papertest";
+import { paperProgress, paperR, paperWinRatePct } from "@/lib/papertest";
 import { paperFraction, type TodayAction, type TodaySetup } from "@/lib/today";
-import { Spacing, Type, hairline, useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/theme";
-
-// Curated blocks under the hero. The whole card is the tap target, and the
-// order follows the cash session: act-now first while the market is open,
-// the monthly playbook first once it has closed.
-
-type IconName = React.ComponentProps<typeof Ionicons>["name"];
+import { Spacing, Type, useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/theme";
+import type { McxIdea } from "@/lib/mcxModel";
 
 export interface PlaybookRow {
   symbol: string;
   band: string;
   conviction: number | null;
   detail: string;
+  winRate?: number | null;
+  medianReturn?: number | null;
 }
 
 function stateColor(c: AppColors, state: string): string {
@@ -36,88 +33,92 @@ function bandColor(c: AppColors, band: string): string {
   return c.dim;
 }
 
-function Section({
-  title,
-  icon,
+function actionLabel(state: string): string {
+  return state in ACTION_STATE_LABEL ? ACTION_STATE_LABEL[state as keyof typeof ACTION_STATE_LABEL] : state;
+}
+
+function Module({
   onPress,
+  label,
   children,
 }: {
-  title: string;
-  icon: IconName;
   onPress: () => void;
+  label: string;
   children: React.ReactNode;
 }) {
-  const c = useColors();
   const reduced = useReducedMotion();
   return (
     <Animated.View
       layout={reduced ? undefined : LinearTransition.duration(320)}
       entering={reduced ? undefined : FadeInDown.duration(320)}
+      style={{ marginTop: Spacing.lg }}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        onPress={onPress}
-        style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1, marginTop: Spacing.lg })}
-      >
-        <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Ionicons name={icon} size={13} color={c.dim} />
-            <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", flex: 1 }} numberOfLines={1}>
-              {title}
-            </Text>
-            <Ionicons name="chevron-forward" size={14} color={c.dim} />
-          </View>
-          {children}
-        </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.86 : 1 })}>
+        {children}
       </Pressable>
     </Animated.View>
   );
 }
 
-function Quiet({ text }: { text: string }) {
-  const c = useColors();
-  return <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: Spacing.md }}>{text}</Text>;
-}
-
-function Line({
-  primary,
-  secondary,
-  trailing,
+export function AutoMcxSection({
+  pending,
+  mode,
+  armed,
+  connected,
+  todayPnl,
+  ideas,
+  onPress,
 }: {
-  primary: string;
-  secondary: string;
-  trailing?: React.ReactNode;
+  pending: boolean;
+  mode: string | null;
+  armed: boolean | null;
+  connected: boolean;
+  todayPnl: number | null;
+  ideas?: McxIdea[] | null;
+  onPress: () => void;
 }) {
   const c = useColors();
   const isDark = useIsDark();
+  const amber = isDark ? "#F59E0B" : "#D97706";
+  const status = !connected ? "WAITING" : `${mode ?? "PAPER"} · ${armed ? "ARMED" : "DISARMED"}`;
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        marginTop: 8,
-        paddingTop: 8,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: hairline(c, isDark),
-      }}
-    >
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }} numberOfLines={1}>
-          {primary}
-        </Text>
-        <Text style={{ color: c.soft, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
-          {secondary}
-        </Text>
+    <Module onPress={onPress} label="Auto MCX">
+      <View style={{ borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.card }}>
+        <View style={{ height: 3, backgroundColor: amber }} />
+        <View style={{ padding: Spacing.md, backgroundColor: isDark ? "rgba(245,158,11,0.08)" : "rgba(217,119,6,0.06)" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: armed ? amber : c.dim }} />
+            <Text style={{ color: amber, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 }}>COMMODITIES COCKPIT</Text>
+            <View style={{ flex: 1 }} />
+            <Text style={{ color: c.soft, fontSize: 10, fontWeight: "800", ...Type.numeric }}>{status}</Text>
+          </View>
+          {pending ? (
+            <Skeleton height={28} style={{ marginTop: 12 }} />
+          ) : (
+            <Text style={{ color: todayPnl == null ? c.text : todayPnl >= 0 ? c.bullBright : c.bearBright, fontSize: 28, fontWeight: "800", marginTop: 8, letterSpacing: -0.8, ...Type.numeric }}>
+              {todayPnl == null ? "—" : `${todayPnl >= 0 ? "+" : ""}₹${Math.round(todayPnl).toLocaleString("en-IN")}`}
+            </Text>
+          )}
+          <View style={{ flexDirection: "row", marginTop: 12, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
+            {(ideas ?? []).slice(0, 2).map((idea, i) => (
+              <View key={idea.symbol} style={{ flex: 1, paddingLeft: i ? 12 : 0, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }}>
+                <Text style={{ color: c.dim, fontSize: 9, fontWeight: "800", letterSpacing: 0.7 }}>{idea.symbol === "GOLDM" ? "GOLD MINI" : "SILVER MINI"}</Text>
+                <Text style={{ color: c.text, fontSize: 14, fontWeight: "800", marginTop: 3, ...Type.numeric }}>
+                  {idea.ltp == null ? "—" : idea.ltp.toLocaleString("en-IN")}
+                </Text>
+                <Text style={{ color: c.soft, fontSize: 10, marginTop: 2, ...Type.numeric }}>
+                  {idea.trigger_price == null ? idea.status : `Trigger ${idea.trigger_price.toLocaleString("en-IN")}`}
+                </Text>
+              </View>
+            ))}
+            {!ideas?.length ? (
+              <Text style={{ color: c.dim, fontSize: 12 }}>Gold Mini · Silver Mini · T2-B1</Text>
+            ) : null}
+          </View>
+        </View>
       </View>
-      {trailing}
-    </View>
+    </Module>
   );
-}
-
-function actionLabel(state: string): string {
-  return state in ACTION_STATE_LABEL ? ACTION_STATE_LABEL[state as keyof typeof ACTION_STATE_LABEL] : state;
 }
 
 export function ActNowSection({
@@ -133,28 +134,46 @@ export function ActNowSection({
 }) {
   const c = useColors();
   return (
-    <Section title="Act now" icon="flash" onPress={onPress}>
+    <Module onPress={onPress} label="Act now">
+      <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginBottom: 8 }}>LIVE ACTION DECK</Text>
       {pending ? (
-        <View style={{ marginTop: Spacing.md, gap: 10 }}>
-          <Skeleton height={36} />
-          <Skeleton height={36} />
-          <Skeleton height={36} />
+        <View style={{ gap: 8 }}>
+          <Skeleton height={52} />
+          <Skeleton height={52} />
         </View>
       ) : forming ? (
-        <Quiet text={ZONES_FORMING} />
+        <Text style={{ color: c.soft, fontSize: 13 }}>{ZONES_FORMING}</Text>
       ) : rows.length === 0 ? (
-        <Quiet text="Nothing to act on right now." />
+        <Text style={{ color: c.soft, fontSize: 13 }}>Nothing to act on right now.</Text>
       ) : (
-        rows.map((row) => (
-          <Line
-            key={row.symbol}
-            primary={row.symbol}
-            secondary={row.reason || actionLabel(row.state)}
-            trailing={<Badge text={actionLabel(row.state)} color={stateColor(c, row.state)} small />}
-          />
-        ))
+        rows.map((row) => {
+          const tone = stateColor(c, row.state);
+          const hot = row.state === "ENTER" || row.state === "IN_TRADE";
+          return (
+            <View
+              key={row.symbol}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                marginTop: 8,
+                paddingVertical: 10,
+                paddingHorizontal: 10,
+                borderRadius: 8,
+                backgroundColor: hot ? (row.side === "short" ? c.bearBg : c.bullBg) : c.surface,
+                borderLeftWidth: 3,
+                borderLeftColor: row.side === "short" ? c.bearBright : c.bullBright,
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{row.symbol}</Text>
+                <Text style={{ color: c.soft, fontSize: 11, marginTop: 2 }} numberOfLines={1}>{row.reason || actionLabel(row.state)}</Text>
+              </View>
+              <Text style={{ color: tone, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{actionLabel(row.state).toUpperCase()}</Text>
+            </View>
+          );
+        })
       )}
-    </Section>
+    </Module>
   );
 }
 
@@ -184,30 +203,49 @@ export function SetupsSection({
           ? "1 chart pattern at retest"
           : `${retests} chart patterns at retest`;
   return (
-    <Section title="Setups near a zone" icon="locate" onPress={onPress}>
-      {pending ? (
-        <View style={{ marginTop: Spacing.md, gap: 10 }}>
-          <Skeleton height={36} />
-          <Skeleton height={36} />
+    <Module onPress={onPress} label="Setups near a zone">
+      <View style={{ borderRadius: 10, borderWidth: 1, borderColor: c.accentBg, backgroundColor: c.card, padding: Spacing.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ color: c.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, flex: 1 }}>TRADE TICKET BLUEPRINT</Text>
+          <Text style={{ color: c.dim, fontSize: 10, fontWeight: "700", ...Type.numeric }}>{totalNear} near</Text>
         </View>
-      ) : setups.length === 0 ? (
-        <Quiet text="No setups sitting on a zone." />
-      ) : (
-        <>
-          {totalNear > setups.length ? (
-            <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: Spacing.sm }}>
-              {setups.length} of {totalNear}
-            </Text>
-          ) : null}
-          {setups.map((setup) => {
+        {pending ? (
+          <Skeleton height={48} style={{ marginTop: 12 }} />
+        ) : setups.length === 0 ? (
+          <Text style={{ color: c.soft, fontSize: 13, marginTop: 10 }}>No setups sitting on a zone.</Text>
+        ) : (
+          setups.map((setup) => {
             const where = setup.in_zone ? "In zone" : setup.approaching ? "Approaching" : setup.status_label;
-            const zone = setup.zone_type ? `${setup.zone_type} · ${where}` : where;
-            return <Line key={setup.id || setup.symbol} primary={setup.symbol} secondary={zone} />;
-          })}
-        </>
-      )}
-      <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", marginTop: Spacing.md }}>{patternLine}</Text>
-    </Section>
+            return (
+              <View key={setup.id || setup.symbol} style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.border }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <Text style={{ color: c.text, fontSize: 14, fontWeight: "800" }}>{setup.symbol}</Text>
+                  <Text style={{ color: c.accent, fontSize: 11, fontWeight: "700" }}>{setup.zone_type || "ZONE"}</Text>
+                </View>
+                <View style={{ flexDirection: "row", marginTop: 8 }}>
+                  <Rail label="Status" value={setup.status_label} />
+                  <View style={{ width: 1, backgroundColor: c.border }} />
+                  <Rail label="Place" value={where} />
+                  <View style={{ width: 1, backgroundColor: c.border }} />
+                  <Rail label="ATR" value={setup.dist_atr == null ? "—" : setup.dist_atr.toFixed(2)} />
+                </View>
+              </View>
+            );
+          })
+        )}
+        <Text style={{ color: c.dim, fontSize: 11, fontWeight: "600", marginTop: 10 }}>{patternLine}</Text>
+      </View>
+    </Module>
+  );
+}
+
+function Rail({ label, value }: { label: string; value: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flex: 1, paddingHorizontal: 8 }}>
+      <Text style={{ color: c.dim, fontSize: 9, fontWeight: "700", letterSpacing: 0.5 }}>{label.toUpperCase()}</Text>
+      <Text style={{ color: c.text, fontSize: 12, fontWeight: "800", marginTop: 2, ...Type.numeric }} numberOfLines={1}>{value}</Text>
+    </View>
   );
 }
 
@@ -217,6 +255,7 @@ export function PlaybookSection({
   expiry,
   rows,
   empty,
+  monthLabel,
   onPress,
 }: {
   pending: boolean;
@@ -224,42 +263,48 @@ export function PlaybookSection({
   expiry: string;
   rows: PlaybookRow[];
   empty: string | null;
+  monthLabel: string;
   onPress: () => void;
 }) {
   const c = useColors();
   return (
-    <Section title="Monthly playbook" icon="book" onPress={onPress}>
-      <Text style={{ color: c.soft, fontSize: 12, lineHeight: 17, marginTop: Spacing.sm }}>
-        {regime ? regime : "Regime unavailable"}
-        {"  ·  "}
-        {expiry}
-      </Text>
-      {pending ? (
-        <View style={{ marginTop: Spacing.md, gap: 10 }}>
-          <Skeleton height={32} />
-          <Skeleton height={32} />
-          <Skeleton height={32} />
+    <Module onPress={onPress} label="Monthly playbook">
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <View style={{ width: 46, height: 46, borderRadius: 8, backgroundColor: c.bullBg, borderWidth: 1, borderColor: c.bullBorder, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: c.bullBright, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 }}>{monthLabel}</Text>
         </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 }}>SEASONAL RESEARCH</Text>
+          <Text style={{ color: c.soft, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+            {regime ?? "Regime unavailable"} · {expiry}
+          </Text>
+        </View>
+      </View>
+      {pending ? (
+        <Skeleton height={72} />
       ) : rows.length === 0 ? (
-        <Quiet text={empty ?? "No playbook picks this month."} />
+        <Text style={{ color: c.soft, fontSize: 13 }}>{empty ?? "No playbook picks this month."}</Text>
       ) : (
-        rows.map((row) => (
-          <Line
-            key={row.symbol}
-            primary={row.symbol}
-            secondary={row.detail}
-            trailing={
-              <View style={{ alignItems: "flex-end" }}>
-                <Text style={{ color: bandColor(c, row.band), fontSize: 13, fontWeight: "800", ...Type.numeric }}>
-                  {row.conviction == null ? "—" : Math.round(row.conviction)}
-                </Text>
-                <Text style={{ color: c.dim, fontSize: 9, fontWeight: "700", marginTop: 1 }}>{row.band || "PICK"}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {rows.map((row) => (
+            <View key={row.symbol} style={{ width: "48%", flexGrow: 1, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <WinRateRing pct={row.winRate ?? row.conviction} color={bandColor(c, row.band)} size={34} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }} numberOfLines={1}>{row.symbol}</Text>
+                  <Text style={{ color: c.dim, fontSize: 10, marginTop: 2 }} numberOfLines={1}>{row.detail}</Text>
+                </View>
               </View>
-            }
-          />
-        ))
+              {row.medianReturn != null ? (
+                <Text style={{ color: c.bullBright, fontSize: 12, fontWeight: "800", marginTop: 8, ...Type.numeric }}>{pct(row.medianReturn)}</Text>
+              ) : (
+                <Text style={{ color: bandColor(c, row.band), fontSize: 11, fontWeight: "800", marginTop: 8 }}>{row.band}</Text>
+              )}
+            </View>
+          ))}
+        </View>
       )}
-    </Section>
+    </Module>
   );
 }
 
@@ -275,21 +320,25 @@ export function SessionRecapSection({
   onPress: () => void;
 }) {
   const c = useColors();
+  const isDark = useIsDark();
   return (
-    <Section title="Session recap" icon="time" onPress={onPress}>
-      {pending ? (
-        <View style={{ marginTop: Spacing.md }}>
-          <Skeleton height={16} />
-        </View>
-      ) : (
-        <>
-          <Quiet text={summary} />
-          {breadth ? (
-            <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", marginTop: 6 }}>{breadth}</Text>
-          ) : null}
-        </>
-      )}
-    </Section>
+    <Module onPress={onPress} label="Session recap">
+      <View style={{ borderRadius: 10, padding: Spacing.md, backgroundColor: isDark ? "rgba(148,163,184,0.08)" : "rgba(71,85,105,0.06)", borderWidth: 1, borderColor: c.border }}>
+        <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 }}>SESSION DEBRIEF</Text>
+        {pending ? (
+          <Skeleton height={16} style={{ marginTop: 10 }} />
+        ) : (
+          <>
+            <Text style={{ color: c.text, fontSize: 14, fontWeight: "700", marginTop: 8, lineHeight: 20 }}>{summary}</Text>
+            {breadth ? (
+              <View style={{ flexDirection: "row", marginTop: 12, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
+                <Rail label="Breadth" value={breadth} />
+              </View>
+            ) : null}
+          </>
+        )}
+      </View>
+    </Module>
   );
 }
 
@@ -299,6 +348,10 @@ export function PaperTestSection({
   target,
   missing,
   unavailable = false,
+  wins,
+  losses,
+  winRate,
+  netR,
   onPress,
 }: {
   pending: boolean;
@@ -306,88 +359,47 @@ export function PaperTestSection({
   target: number | null;
   missing: boolean;
   unavailable?: boolean;
+  wins?: number | null;
+  losses?: number | null;
+  winRate?: number | null;
+  netR?: number | null;
   onPress: () => void;
 }) {
   const c = useColors();
   const fraction = fills != null && target != null ? paperFraction(fills, target) : 0;
+  const rate = paperWinRatePct(winRate);
   const line = unavailable
     ? "Paper test is unavailable. Pull to refresh."
     : fills != null && target != null
       ? paperProgress(fills, target)
       : "Paper test has no record yet.";
+  const decided = (wins ?? 0) + (losses ?? 0);
+  const winShare = decided > 0 ? ((wins ?? 0) / decided) * 100 : 0;
   return (
-    <Section title="Paper test" icon="flask" onPress={onPress}>
-      {pending ? (
-        <View style={{ marginTop: Spacing.md, gap: 8 }}>
-          <Skeleton height={14} width="55%" />
-          <Skeleton height={4} radius={2} />
-        </View>
-      ) : (
-        <>
-            <Text style={{ color: missing || unavailable ? c.soft : c.text, fontSize: 14, fontWeight: "700", marginTop: Spacing.md, ...Type.numeric }}>
-            {line}
-          </Text>
-          <View
-            style={{
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: c.surface,
-              overflow: "hidden",
-              marginTop: 8,
-            }}
-          >
-            <View
-              style={{
-                width: `${Math.round(fraction * 100)}%`,
-                height: "100%",
-                borderRadius: 2,
-                backgroundColor: missing || unavailable ? c.muted : c.accent,
-              }}
-            />
+    <Module onPress={onPress} label="Paper test">
+      <View style={{ borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: Spacing.md }}>
+        <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 }}>PERFORMANCE SCORECARD</Text>
+        {pending ? (
+          <Skeleton height={48} style={{ marginTop: 10 }} />
+        ) : (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10 }}>
+            <WinRateRing pct={rate} color={c.bullBright} size={52} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: missing || unavailable ? c.soft : c.text, fontSize: 16, fontWeight: "800", ...Type.numeric }}>
+                {netR == null ? line : paperR(netR)}
+              </Text>
+              <Text style={{ color: c.soft, fontSize: 12, marginTop: 3, ...Type.numeric }}>
+                {wins != null && losses != null ? `${wins}W · ${losses}L · ${line}` : line}
+              </Text>
+            </View>
           </View>
-        </>
-      )}
-    </Section>
-  );
-}
-
-export function AutoMcxSection({
-  pending,
-  mode,
-  armed,
-  connected,
-  todayPnl,
-  onPress,
-}: {
-  pending: boolean;
-  mode: string | null;
-  armed: boolean | null;
-  connected: boolean;
-  todayPnl: number | null;
-  onPress: () => void;
-}) {
-  const c = useColors();
-  const line = !connected
-    ? "Waiting for Droplet connection"
-    : `${mode ?? "PAPER"}${armed ? " · armed" : " · disarmed"}`;
-  return (
-    <Section title="Auto MCX" icon="diamond" onPress={onPress}>
-      {pending ? (
-        <View style={{ marginTop: Spacing.md }}>
-          <Skeleton height={16} />
+        )}
+        <View style={{ height: 5, borderRadius: 2, backgroundColor: c.surface, overflow: "hidden", marginTop: 12, flexDirection: "row" }}>
+          <View style={{ width: `${Math.round(winShare || fraction * 100)}%`, backgroundColor: c.bullBright }} />
+          <View style={{ flex: 1, backgroundColor: decided ? c.bearBright : c.muted }} />
         </View>
-      ) : (
-        <>
-          <Text style={{ color: connected ? c.text : c.amber, fontSize: 14, fontWeight: "700", marginTop: Spacing.md }}>
-            {line}
-          </Text>
-          <Text style={{ color: c.dim, fontSize: 12, fontWeight: "600", marginTop: 6 }}>
-            Gold Mini · Silver Mini · T2-B1 prior-day breakout
-            {todayPnl != null ? ` · today ${todayPnl >= 0 ? "+" : ""}${Math.round(todayPnl)}` : ""}
-          </Text>
-        </>
-      )}
-    </Section>
+      </View>
+    </Module>
   );
 }
 

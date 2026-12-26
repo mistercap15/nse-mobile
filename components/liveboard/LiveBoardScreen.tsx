@@ -9,6 +9,7 @@ import type { SignalFilter } from "@/lib/signals";
 import { num, pct } from "@/lib/format";
 import { Radius, Spacing, TAB_BAR_CLEARANCE, Type, deltaColor, useColors } from "@/lib/theme";
 import { Badge, EmptyState, ErrorState, Loading, SkeletonScreen, TrackSelector, UnderlineTabBar } from "@/components/ui";
+import { SwipePager } from "@/components/SwipePager";
 import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
 import { SymbolChartModal } from "./SymbolChartModal";
@@ -185,8 +186,15 @@ export function LiveBoardScreen() {
     );
   }
 
+  const segmentIndex = SEGMENTS.findIndex((item) => item.value === segment);
+
   return (
     <>
+    <SwipePager
+      index={Math.max(0, segmentIndex)}
+      count={SEGMENTS.length}
+      onIndex={(next) => setSegment(SEGMENTS[next].value)}
+    >
     <ScrollView
       style={{ flex: 1 }}
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
@@ -241,6 +249,7 @@ export function LiveBoardScreen() {
       </View>
       {segment === "actions" ? actionsBody : segment === "ideas" ? ideasBody : paperBody}
     </ScrollView>
+    </SwipePager>
     <SymbolChartModal symbol={chartSymbol} visible={chartSymbol != null} onClose={() => setChartSymbol(null)} />
     </>
   );
