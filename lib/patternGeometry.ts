@@ -706,7 +706,7 @@ export const DARK_CHART: ChartPalette = {
   axis: "#708097",
   up: "#22C55E",
   down: "#F87171",
-  pattern: "#4D9FFF",
+  pattern: "#6366F1",
   neckline: "#FCD34D",
   target: "#22C55E",
   stop: "#F87171",

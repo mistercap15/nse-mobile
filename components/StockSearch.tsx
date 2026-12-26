@@ -56,7 +56,7 @@ export function StockSearch({ onSelect }: { onSelect: (symbol: string) => void }
 
   return (
     <View>
-      <View style={[styles.searchBox, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={[styles.searchBox, { backgroundColor: c.card, borderColor: c.borderStrong }]}>
         <Ionicons name="search" size={15} color={c.dim} />
         <TextInput
           value={query}
@@ -150,9 +150,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: Radius.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   suggestion: {
     flexDirection: "row",

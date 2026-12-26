@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -25,8 +26,8 @@ import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 // Crossing a tab selects that screen immediately, so the bar scrubs rather
 // than waiting for the finger to lift. A tap still springs the lens across.
 //
-// The lens is the selection: a solid #292177 pill around the icon and its name,
-// with white type so the brand fill stays readable on the dark bar.
+// The lens is the selection: an indigo-to-brand pill around the icon and its name,
+// with white type so the fill stays readable on the frosted dock.
 // The drop is inset from the capsule so the label has air, and the capsule
 // has no extra line along its top edge.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -301,18 +302,8 @@ export function TabBar({
     : android
       ? "default"
       : "systemUltraThinMaterialLight";
-  // Veil over the blur. Thin enough that a card sliding underneath still reads.
-  const wash = android
-    ? isDark
-      ? "rgba(6,8,12,0.32)"
-      : "rgba(255,255,255,0.28)"
-    : isDark
-      ? "rgba(6,8,12,0.10)"
-      : "rgba(255,255,255,0.14)";
-  // One quiet edge around the whole capsule. A brighter stroke only on the
-  // top reads as a white line, which this bar does not have.
-  const border = isDark ? "rgba(255,255,255,0.14)" : "rgba(26,26,26,0.08)";
-  const lens = c.brand;
+  const wash = c.dockBg;
+  const border = c.dockBorder;
   const lensEdge = "rgba(255,255,255,0.28)";
 
   return (
@@ -321,7 +312,7 @@ export function TabBar({
         styles.shadow,
         {
           bottom: insets.bottom + 10,
-          shadowOpacity: isDark ? 0.45 : 0.14,
+          shadowOpacity: isDark ? 0.62 : 0.14,
         },
       ]}
     >
@@ -339,11 +330,22 @@ export function TabBar({
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]} />
+          <View
+            pointerEvents="none"
+            style={{ position: "absolute", top: 0, left: 18, right: 18, height: 1, backgroundColor: c.specular }}
+          />
 
           <Animated.View
             pointerEvents="none"
-            style={[styles.pill, { backgroundColor: lens, borderColor: lensEdge }, pillStyle]}
-          />
+            style={[styles.pill, { borderColor: lensEdge, shadowColor: c.accent, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }, pillStyle]}
+          >
+            <LinearGradient
+              colors={[c.accent, c.brand]}
+              start={{ x: 0.1, y: 0 }}
+              end={{ x: 0.9, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
 
           <View pointerEvents="none" style={styles.row}>
             {state.routes.map((route, index) => {
@@ -357,7 +359,7 @@ export function TabBar({
                   label={meta.label}
                   icon={selected ? meta.active : meta.inactive}
                   selected={selected}
-                  color={selected ? c.onBrand : c.dim}
+                  color={selected ? c.onBrand : c.soft}
                   progress={progress}
                   onActivate={activate}
                 />

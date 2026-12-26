@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Badge, Card } from "@/components/ui";
+import { ObZoneStrip } from "@/components/visuals";
 import {
   ACTION_STATE_LABEL,
   NO_NEW_ENTRIES,
@@ -74,14 +75,20 @@ function ActionCard({ row, onOpen }: { row: ActionRow; onOpen: (symbol: string) 
               .join(" · ")}
           </Text>
         ) : null}
-        {row.pullback_zone || row.deep_zone ? (
-          <Text style={{ color: c.dim, fontSize: 11, lineHeight: 16, marginTop: 6 }}>
-            {[
-              row.pullback_zone ? `Pullback zone ${rangeLabel(row.pullback_zone.top, row.pullback_zone.bottom)}` : null,
-              row.deep_zone ? `Deep zone ${rangeLabel(row.deep_zone.top, row.deep_zone.bottom)}` : null,
-            ]
-              .filter(Boolean)
-              .join("\n")}
+        {row.pullback_zone ? (
+          <View style={{ marginTop: 10 }}>
+            <ObZoneStrip
+              low={row.pullback_zone.bottom}
+              high={row.pullback_zone.top}
+              ltp={row.ltp}
+              side={long ? "BUY" : "SELL"}
+            />
+          </View>
+        ) : null}
+        {row.deep_zone ? (
+          <Text style={{ color: c.dim, fontSize: 11, lineHeight: 16, marginTop: 6, ...Type.numeric }}>
+            Deep zone {rangeLabel(row.deep_zone.top, row.deep_zone.bottom)}
+            {row.ltp != null ? ` · LTP ${num(row.ltp, 2)}` : ""}
           </Text>
         ) : null}
       </Card>

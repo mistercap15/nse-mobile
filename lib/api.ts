@@ -68,7 +68,7 @@ export function getSignalLabel(winRate: number): string {
 
 export function getSignalColor(winRate: number): string {
   if (winRate >= 93)  return "#22C55E";
-  if (winRate >= 80)  return "#4D9FFF";
+  if (winRate >= 80)  return "#6366F1";
   if (winRate >= 65)  return "#F59E0B";
   if (winRate >= 50)  return "#9CA3AF";
   if (winRate >= 40)  return "#FCA5A5";

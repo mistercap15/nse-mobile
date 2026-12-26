@@ -1,5 +1,5 @@
 // Pure shaping for the Today screen. No clock reads beyond the timestamp the
-// caller passes, no network, no theme — the screen paints whatever this returns.
+// caller passes, no network — the screen paints whatever this returns.
 
 const OPEN_MIN = 9 * 60 + 15;
 const CLOSE_MIN = 15 * 60 + 30;
@@ -254,21 +254,21 @@ export function paperFraction(fills: number, target: number): number {
 
 // ── Today hero wash ─────────────────────────────────────────────────────────
 // The card's ambient colour follows the server's regime label. Loading and
-// Unknown stay on the bull's brand purple. Dark paints a veil over black.
-// Light paints the same pigment into white, pale enough that the readout
-// stays ink. These are paints, not a second reading of the market — the word
-// in the well is still the label the API sent.
+// Unknown stay on the bull's brand purple. Dark paints a radial jewel aura
+// over the smoked card. Light paints the same pigment as porcelain glass.
+// These are paints, not a second reading of the market — the word in the
+// well is still the label the API sent.
 
 export const HERO_BRAND = "#292177";
 
 export interface HeroWash {
   /** Brighter bloom behind the arc, and the card shadow on the dark ground. */
   glow: string;
-  /** Top of the diagonal wash. */
+  /** Top of the radial wash. */
   top: string;
   /** Mid stop. */
   mid: string;
-  /** Lowest stop. Transparent on the black card; a pale tint on the light card. */
+  /** Lowest stop. Card ground on dark; porcelain on light. */
   base: string;
   border: string;
 }
@@ -277,100 +277,58 @@ const BRAND_WASH: HeroWash = {
   glow: HERO_BRAND,
   top: "rgba(41,33,119,0.55)",
   mid: "rgba(41,33,119,0.16)",
-  base: "rgba(0,0,0,0)",
+  base: "#121723",
   border: "rgba(41,33,119,0.72)",
 };
 
-const MOOD_WASH: Record<string, HeroWash> = {
-  "Extreme Greed": {
-    glow: "#0F766E",
-    top: "rgba(15,118,110,0.62)",
-    mid: "rgba(6,78,59,0.28)",
-    base: "rgba(0,0,0,0)",
-    border: "rgba(45,212,191,0.45)",
-  },
-  Greed: {
-    glow: "#166534",
-    top: "rgba(22,101,52,0.62)",
-    mid: "rgba(20,83,45,0.26)",
-    base: "rgba(0,0,0,0)",
-    border: "rgba(74,222,128,0.40)",
-  },
-  Fear: {
-    glow: "#9A3412",
-    top: "rgba(154,52,18,0.62)",
-    mid: "rgba(124,45,18,0.28)",
-    base: "rgba(0,0,0,0)",
-    border: "rgba(251,146,60,0.45)",
-  },
-  "Extreme Fear": {
-    glow: "#991B1B",
-    top: "rgba(153,27,27,0.66)",
-    mid: "rgba(69,10,10,0.32)",
-    base: "rgba(0,0,0,0)",
-    border: "rgba(248,113,113,0.45)",
-  },
-};
-
-// Same pigments, mixed into white. A 0.62 veil over black is a slab on the
-// light page; these alphas stay in the pastel range so ink still clears them.
 const LIGHT_BRAND_WASH: HeroWash = {
   glow: HERO_BRAND,
   top: "rgba(41,33,119,0.20)",
   mid: "rgba(41,33,119,0.12)",
-  base: "rgba(41,33,119,0.07)",
+  base: "#FFFFFF",
   border: "rgba(41,33,119,0.24)",
 };
 
-const LIGHT_MOOD_WASH: Record<string, HeroWash> = {
+const MOOD_WASH: Record<string, { dark: HeroWash; light: HeroWash; lightText: string }> = {
   "Extreme Greed": {
-    glow: "#0F766E",
-    top: "rgba(15,118,110,0.30)",
-    mid: "rgba(15,118,110,0.18)",
-    base: "rgba(15,118,110,0.10)",
-    border: "rgba(15,118,110,0.28)",
+    dark: { glow: "#10B981", top: "rgba(16,185,129,0.34)", mid: "rgba(16,185,129,0.08)", base: "#121723", border: "rgba(52,211,153,0.32)" },
+    light: { glow: "#10B981", top: "#BBF7D0", mid: "#ECFDF5", base: "#FFFFFF", border: "rgba(16,185,129,0.22)" },
+    lightText: "#047857",
   },
   Greed: {
-    glow: "#166534",
-    top: "rgba(22,101,52,0.28)",
-    mid: "rgba(22,101,52,0.16)",
-    base: "rgba(22,101,52,0.09)",
-    border: "rgba(22,101,52,0.26)",
+    dark: { glow: "#14B8A6", top: "rgba(20,184,166,0.30)", mid: "rgba(20,184,166,0.07)", base: "#121723", border: "rgba(45,212,191,0.30)" },
+    light: { glow: "#14B8A6", top: "#99F6E4", mid: "#F0FDFA", base: "#FFFFFF", border: "rgba(13,148,136,0.22)" },
+    lightText: "#0F766E",
+  },
+  Neutral: {
+    dark: { glow: "#6366F1", top: "rgba(99,102,241,0.34)", mid: "rgba(99,102,241,0.08)", base: "#121723", border: "rgba(129,140,248,0.34)" },
+    light: { glow: "#6366F1", top: "#C7D2FE", mid: "#EEF2FF", base: "#FFFFFF", border: "rgba(79,70,229,0.22)" },
+    lightText: "#3730A3",
   },
   Fear: {
-    glow: "#9A3412",
-    top: "rgba(154,52,18,0.26)",
-    mid: "rgba(154,52,18,0.15)",
-    base: "rgba(154,52,18,0.08)",
-    border: "rgba(154,52,18,0.28)",
+    dark: { glow: "#F59E0B", top: "rgba(245,158,11,0.30)", mid: "rgba(245,158,11,0.07)", base: "#121723", border: "rgba(251,191,36,0.32)" },
+    light: { glow: "#F59E0B", top: "#FDE68A", mid: "#FFFBEB", base: "#FFFFFF", border: "rgba(217,119,6,0.22)" },
+    lightText: "#B45309",
   },
   "Extreme Fear": {
-    glow: "#991B1B",
-    top: "rgba(153,27,27,0.24)",
-    mid: "rgba(153,27,27,0.14)",
-    base: "rgba(153,27,27,0.08)",
-    border: "rgba(153,27,27,0.26)",
+    dark: { glow: "#F43F5E", top: "rgba(244,63,94,0.34)", mid: "rgba(244,63,94,0.08)", base: "#121723", border: "rgba(251,113,133,0.34)" },
+    light: { glow: "#F43F5E", top: "#FECDD3", mid: "#FFF1F2", base: "#FFFFFF", border: "rgba(225,29,72,0.22)" },
+    lightText: "#BE123C",
   },
 };
 
 /** Regime word on the light card. Darker than the arc stroke, so it clears the pastel. */
-const LIGHT_TITLE: Record<string, string> = {
-  "Extreme Greed": "#115E59",
-  Greed: "#14532D",
-  Fear: "#9A3412",
-  "Extreme Fear": "#7F1D1D",
-};
-
 export function heroTitleInk(label: string | null | undefined): string {
   if (!label) return HERO_BRAND;
-  return LIGHT_TITLE[label] ?? HERO_BRAND;
+  return MOOD_WASH[label]?.lightText ?? HERO_BRAND;
 }
 
 export function heroMoodWash(label: string | null | undefined, isDark = true): HeroWash {
-  const table = isDark ? MOOD_WASH : LIGHT_MOOD_WASH;
   const fallback = isDark ? BRAND_WASH : LIGHT_BRAND_WASH;
   if (!label) return fallback;
-  return table[label] ?? fallback;
+  const row = MOOD_WASH[label];
+  if (!row) return fallback;
+  return isDark ? row.dark : row.light;
 }
 
 // ── Today hero facts ────────────────────────────────────────────────────────

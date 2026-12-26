@@ -17,6 +17,7 @@ import {
 import { num, pct } from "@/lib/format";
 import type { RankedStock } from "@/lib/types";
 import { SigMark } from "./ui";
+import { WinRateRing } from "./visuals";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A row in the monthly ranked list. Mirrors the web's RankingsTable row: rank,
@@ -85,9 +86,7 @@ export function StockRow({
       </View>
 
       <View style={styles.stat}>
-        <Text style={[styles.statValue, { color: wrColor }]}>
-          {Number.isFinite(stock.win_rate) ? `${stock.win_rate.toFixed(0)}%` : "—"}
-        </Text>
+        <WinRateRing pct={Number.isFinite(stock.win_rate) ? stock.win_rate : null} color={wrColor} size={36} />
         <Text style={[styles.statLabel, { color: c.dim }]}>win</Text>
       </View>
 

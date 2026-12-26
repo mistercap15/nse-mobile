@@ -71,17 +71,12 @@ export function Card({
         style,
       ]}
     >
-      {/* Everything decorative lives inside this clipped layer, so bars follow
-          the card's curve instead of squaring off at the corners. A 3px bar
-          cannot fake an 18px radius on its own. */}
       <View
         style={[
           StyleSheet.absoluteFill,
           {
             borderRadius: radius,
             borderWidth: 1,
-            // Tint at partial alpha: a full-strength border on a small card
-            // reads as an alert box rather than an accent.
             borderColor: tint ? `${tint}59` : hairline(c, isDark),
             overflow: "hidden",
           },
@@ -92,6 +87,17 @@ export function Card({
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 10,
+            right: 10,
+            height: 1,
+            backgroundColor: c.specular,
+          }}
         />
         {stripe ? (
           <LinearGradient
@@ -253,11 +259,11 @@ export function Badge({
   return (
     <View
       style={{
-        paddingHorizontal: small ? 7 : 9,
-        paddingVertical: small ? 2.5 : 4,
+        paddingHorizontal: small ? 8 : 9,
+        paddingVertical: small ? 3 : 4,
         borderRadius: Radius.full,
         borderWidth: 1,
-        borderColor: filled ? color : `${color}66`,
+        borderColor: filled ? color : `${color}4D`,
         backgroundColor: filled ? color : wash,
       }}
     >
@@ -359,8 +365,9 @@ export function Segmented<T extends string>({
   scroll?: boolean;
 }) {
   const c = useColors();
+  const isDark = useIsDark();
   const content = (
-    <View style={[styles.segmented, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View style={[styles.segmented, { backgroundColor: "transparent" }]}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -368,17 +375,20 @@ export function Segmented<T extends string>({
             key={o.value}
             onPress={() => onChange(o.value)}
             style={{
-              paddingVertical: 8,
-              paddingHorizontal: 15,
+              paddingVertical: 6,
+              paddingHorizontal: 12,
               borderRadius: Radius.full,
-              backgroundColor: active ? c.brand : "transparent",
+              backgroundColor: active ? c.accent : c.surface,
+              borderWidth: 1,
+              borderColor: active ? c.accent : c.border,
+              ...(active ? elevation(isDark, 1, c.accent) : null),
             }}
           >
             <Text
               style={{
                 color: active ? c.onBrand : c.soft,
-                fontSize: 12,
-                fontWeight: active ? "800" : "600",
+                fontSize: 11,
+                fontWeight: active ? "700" : "600",
               }}
             >
               {o.label}
@@ -517,7 +527,21 @@ export function EmptyState({
   const c = useColors();
   return (
     <View style={styles.centered}>
-      <Text style={{ fontSize: 30, marginBottom: 10 }}>{emoji}</Text>
+      <View
+        style={{
+          width: 52,
+          height: 52,
+          borderRadius: 26,
+          backgroundColor: c.surface,
+          borderWidth: 1,
+          borderColor: c.border,
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 12,
+        }}
+      >
+        <Text style={{ fontSize: 22 }}>{emoji}</Text>
+      </View>
       <Text style={{ color: c.soft, fontSize: 14, fontWeight: "600", textAlign: "center" }}>
         {title}
       </Text>
@@ -618,11 +642,9 @@ const styles = StyleSheet.create({
   },
   segmented: {
     flexDirection: "row",
-    borderRadius: Radius.full,
-    borderWidth: 1,
-    padding: 3,
-    gap: 3,
+    gap: 6,
     alignSelf: "flex-start",
+    paddingRight: 8,
   },
   edgeFade: {
     position: "absolute",

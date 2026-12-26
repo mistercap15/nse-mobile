@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
 import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, Segmented, SkeletonScreen } from "@/components/ui";
+import { RiskRewardBar } from "@/components/visuals";
 import { useSmcSetups, type ScanTf } from "@/lib/queries";
 import { DASH, num, pct, rupees, rupeesCompact } from "@/lib/format";
 import { Spacing, Type, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
@@ -106,7 +107,8 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
   const c = useColors();
   const isDark = useIsDark();
   const [open, setOpen] = useState(false);
-  const tint = statusColor(c, setup.status);
+  const tint = setup.side === "short" ? c.bearBright : c.bullBright;
+  const statusTint = statusColor(c, setup.status);
   const zone =
     setup.zone_low != null && setup.zone_high != null
       ? `${px(setup.zone_low)}–${px(setup.zone_high)}`
@@ -121,7 +123,7 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
               <Text style={{ color: c.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 }}>
                 {setup.symbol}
               </Text>
-              <Badge text={setup.status_label} color={tint} small />
+              <Badge text={setup.status_label} color={statusTint} small />
               {setup.zone_type ? <Badge text={setup.zone_type} color={c.purple} small /> : null}
               {setup.counter_edge ? <Badge text="Counter-edge" color={c.amber} small /> : null}
             </View>
@@ -138,6 +140,16 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
           </View>
         </View>
 
+        <View style={{ marginTop: Spacing.sm }}>
+          <RiskRewardBar
+            sl={setup.stop}
+            entry={setup.trigger ?? setup.zone_high ?? setup.close}
+            t1={setup.t1}
+            t2={setup.t2}
+            rr={rr(setup.rr_t1)}
+            side={setup.side === "short" ? "SHORT" : "LONG"}
+          />
+        </View>
         <View style={[styles.levels, { borderTopColor: hairline(c, isDark) }]}>
           <Level
             label="Stop"

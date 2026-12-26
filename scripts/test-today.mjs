@@ -109,24 +109,24 @@ ok("index tiles are price and percent, not a drawn series", hero.includes("chang
 ok("unknown mood keeps the brand purple", today.heroMoodWash("Unknown").glow === "#292177" && today.heroMoodWash(null).glow === "#292177");
 ok("a label the server did not send stays on the brand purple", today.heroMoodWash("greed").glow === "#292177");
 const washes = ["Extreme Greed", "Greed", "Fear", "Extreme Fear"].map((label) => today.heroMoodWash(label));
-ok("extreme greed is deep teal", washes[0].glow === "#0F766E" && washes[0].top === "rgba(15,118,110,0.62)");
-ok("greed is forest green", washes[1].glow === "#166534" && washes[1].top === "rgba(22,101,52,0.62)");
-ok("fear is burnt orange", washes[2].glow === "#9A3412" && washes[2].top === "rgba(154,52,18,0.62)");
-ok("extreme fear is crimson", washes[3].glow === "#991B1B" && washes[3].top === "rgba(153,27,27,0.66)");
+ok("extreme greed is jewel emerald", washes[0].glow === "#10B981" && washes[0].top === "rgba(16,185,129,0.34)");
+ok("greed is teal", washes[1].glow === "#14B8A6" && washes[1].top === "rgba(20,184,166,0.30)");
+ok("fear is amber", washes[2].glow === "#F59E0B" && washes[2].top === "rgba(245,158,11,0.30)");
+ok("extreme fear is crimson", washes[3].glow === "#F43F5E" && washes[3].top === "rgba(244,63,94,0.34)");
 ok("the four regimes wash with different colours", new Set(washes.map((wash) => wash.top)).size === 4);
 ok("no regime reuses the brand purple as its wash", washes.every((wash) => wash.glow !== "#292177" && !wash.top.includes("41,33,119")));
-ok("each wash is a dark veil, so the readout stays on black", washes.every((wash) => /rgba\(\d+,\d+,\d+,0\.[0-6]/.test(wash.top)));
-ok("the dark card still falls back to black", washes.every((wash) => wash.base === "rgba(0,0,0,0)"));
+ok("each wash is a jewel aura, so the readout stays on the smoked card", washes.every((wash) => /rgba\(\d+,\d+,\d+,0\.[0-6]/.test(wash.top)));
+ok("the dark card falls back to the smoked card ground", washes.every((wash) => wash.base === "#121723"));
 
 const light = ["Extreme Greed", "Greed", "Fear", "Extreme Fear"].map((label) => today.heroMoodWash(label, false));
-ok("light extreme greed keeps deep teal as a pale veil", light[0].glow === "#0F766E" && light[0].top === "rgba(15,118,110,0.30)" && light[0].base === "rgba(15,118,110,0.10)");
-ok("light greed is a pale forest", light[1].glow === "#166534" && light[1].top === "rgba(22,101,52,0.28)");
-ok("light fear is a pale burnt orange", light[2].glow === "#9A3412" && light[2].top === "rgba(154,52,18,0.26)");
-ok("light extreme fear is a pale crimson", light[3].glow === "#991B1B" && light[3].top === "rgba(153,27,27,0.24)");
-ok("light washes stay pastel, not the dark veil", light.every((wash) => /rgba\(\d+,\d+,\d+,0\.[0-3]/.test(wash.top) && wash.base !== "rgba(0,0,0,0)"));
+ok("light extreme greed is porcelain emerald", light[0].glow === "#10B981" && light[0].top === "#BBF7D0" && light[0].base === "#FFFFFF");
+ok("light greed is porcelain teal", light[1].glow === "#14B8A6" && light[1].top === "#99F6E4");
+ok("light fear is porcelain amber", light[2].glow === "#F59E0B" && light[2].top === "#FDE68A");
+ok("light extreme fear is porcelain rose", light[3].glow === "#F43F5E" && light[3].top === "#FECDD3");
+ok("light washes stay porcelain, not the dark veil", light.every((wash) => wash.base === "#FFFFFF"));
 ok("light regimes do not share a wash", new Set(light.map((wash) => wash.top)).size === 4);
 ok("light unknown stays on a pale brand purple", today.heroMoodWash("Unknown", false).glow === "#292177" && today.heroMoodWash(null, false).top === "rgba(41,33,119,0.20)");
-ok("light title ink is darker than the pastel", today.heroTitleInk("Extreme Greed") === "#115E59" && today.heroTitleInk("Greed") === "#14532D" && today.heroTitleInk("Fear") === "#9A3412" && today.heroTitleInk("Extreme Fear") === "#7F1D1D");
+ok("light title ink is darker than the pastel", today.heroTitleInk("Extreme Greed") === "#047857" && today.heroTitleInk("Greed") === "#0F766E" && today.heroTitleInk("Fear") === "#B45309" && today.heroTitleInk("Extreme Fear") === "#BE123C");
 ok("an unknown label titles in the brand purple", today.heroTitleInk("Unknown") === "#292177" && today.heroTitleInk(null) === "#292177");
 
 const rich = today.heroFacts({
@@ -163,7 +163,7 @@ ok("lead sector follows bears when they outnumber", today.leadSector([{ sector: 
 ok("a blank sector is ignored", today.leadSector([{ sector: "  " }, { sector: null }], []) === null);
 
 ok("the hero asks the mood for its wash", hero.includes("heroMoodWash("));
-ok("the hero paints a different ground per theme", hero.includes("useIsDark") && hero.includes('"#FFFFFF"') && hero.includes('"#000000"'));
+ok("the hero paints a different ground per theme", hero.includes("useIsDark") && hero.includes("wash.base"));
 ok("the percent change sits on its own pill", hero.includes("deltaPill"));
 ok("brand purple is not hard-coded as the hero fill", !hero.includes("rgba(41,33,119"));
 ok("the hero stacks from the top with a tight step above the tiles", /marginTop: 16/.test(hero) && !/justifyContent: "space-between"/.test(hero));
