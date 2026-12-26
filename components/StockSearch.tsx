@@ -56,7 +56,7 @@ export function StockSearch({ onSelect }: { onSelect: (symbol: string) => void }
 
   return (
     <View>
-      <View style={[styles.searchBox, { backgroundColor: c.card, borderColor: c.borderStrong }]}>
+      <View style={[styles.searchBox, { borderBottomColor: c.borderStrong }]}>
         <Ionicons name="search" size={15} color={c.dim} />
         <TextInput
           value={query}
@@ -93,7 +93,7 @@ export function StockSearch({ onSelect }: { onSelect: (symbol: string) => void }
                 onPress={() => submit(s.symbol)}
                 style={({ pressed }) => [
                   styles.suggestion,
-                  { backgroundColor: c.card, borderColor: c.border, opacity: pressed ? 0.7 : 1 },
+                  { borderBottomColor: c.border, opacity: pressed ? 0.7 : 1 },
                 ]}
               >
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -149,18 +149,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderWidth: 1,
-    borderRadius: Radius.lg,
-    paddingHorizontal: 14,
+    borderBottomWidth: 1.5,
+    paddingHorizontal: 2,
     paddingVertical: 12,
   },
   suggestion: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 2,
   },
 });

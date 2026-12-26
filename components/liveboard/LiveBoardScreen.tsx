@@ -7,8 +7,8 @@ import { boardErrorInfo, cachedActions, cachedBoard, cachedFlow, cachedPaperTest
 import { funnelSummaryLine, shouldShowBoardLoader } from "@/lib/boardGeometry";
 import type { SignalFilter } from "@/lib/signals";
 import { num, pct } from "@/lib/format";
-import { Radius, Spacing, TAB_BAR_CLEARANCE, Type, deltaColor, useColors, useIsDark } from "@/lib/theme";
-import { Badge, EmptyState, ErrorState, Loading, Segmented, SkeletonScreen } from "@/components/ui";
+import { Radius, Spacing, TAB_BAR_CLEARANCE, Type, deltaColor, useColors } from "@/lib/theme";
+import { Badge, EmptyState, ErrorState, Loading, SkeletonScreen, TrackSelector, UnderlineTabBar } from "@/components/ui";
 import { FlowFunnel } from "./FlowFunnel";
 import { publishBoardStatus } from "./LiveHeaderTitle";
 import { SymbolChartModal } from "./SymbolChartModal";
@@ -46,16 +46,10 @@ function IndexChip({
   changePct: number | null | undefined;
 }) {
   const c = useColors();
-  const isDark = useIsDark();
   return (
-    <View
-      style={[
-        styles.chip,
-        { backgroundColor: c.card, borderColor: isDark ? "rgba(255,255,255,0.08)" : c.border },
-      ]}
-    >
-      <Text style={{ color: c.dim, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 }}>{name}</Text>
-      <Text style={{ color: c.text, fontSize: 13, fontWeight: "800", marginTop: 2, ...Type.numeric }} numberOfLines={1}>
+    <View style={styles.chip}>
+      <Text style={{ color: c.dim, fontSize: 9, fontWeight: "800", letterSpacing: 0.8 }}>{name}</Text>
+      <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", marginTop: 2, ...Type.numeric }} numberOfLines={1}>
         {num(ltp, 2)}
       </Text>
       <Text style={{ color: deltaColor(c, changePct), fontSize: 11, fontWeight: "700", ...Type.numeric }}>
@@ -163,7 +157,7 @@ export function LiveBoardScreen() {
             <Text style={{ color: c.soft, fontSize: 12, lineHeight: 16, marginTop: 6 }}>{PAPER_NOTE}</Text>
           </View>
         ) : null}
-        <Segmented<SignalFilter> scroll value={ideaFilter} onChange={setIdeaFilter} options={IDEA_FILTERS} />
+        <TrackSelector<SignalFilter> value={ideaFilter} onChange={setIdeaFilter} options={IDEA_FILTERS} />
         {ideaPayload?.updated_at ? (
           <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: Spacing.sm }}>
             {`Updated ${ideaPayload.updated_at}`}
@@ -205,8 +199,9 @@ export function LiveBoardScreen() {
         <ActivityIndicator pointerEvents="none" size="small" color={c.accent} style={styles.sync} />
       ) : null}
       {snapshot ? (
-        <View style={styles.chips}>
+        <View style={[styles.chips, { borderBottomColor: c.border }]}>
           <IndexChip name="NIFTY" ltp={snapshot.indices.nifty?.ltp} changePct={snapshot.indices.nifty?.change_pct} />
+          <View style={{ width: 1, backgroundColor: c.border, marginVertical: 4 }} />
           <IndexChip
             name="BANKNIFTY"
             ltp={snapshot.indices.banknifty?.ltp}
@@ -242,7 +237,7 @@ export function LiveBoardScreen() {
         <Ionicons name="chevron-forward" size={16} color={c.dim} />
       </Pressable>
       <View style={{ marginTop: Spacing.sm }}>
-        <Segmented<LiveSegment> scroll value={segment} onChange={setSegment} options={SEGMENTS} />
+        <UnderlineTabBar<LiveSegment> value={segment} onChange={setSegment} options={SEGMENTS} />
       </View>
       {segment === "actions" ? actionsBody : segment === "ideas" ? ideasBody : paperBody}
     </ScrollView>
@@ -252,18 +247,15 @@ export function LiveBoardScreen() {
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: "row", gap: Spacing.sm },
+  chips: { flexDirection: "row", borderBottomWidth: 1, paddingBottom: 10 },
   mcxLink: {
     marginTop: Spacing.sm,
-    borderWidth: 1,
-    borderRadius: Radius.md,
     paddingVertical: 10,
-    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  chip: { flex: 1, borderWidth: 1, borderRadius: Radius.md, paddingVertical: 8, paddingHorizontal: 10 },
+  chip: { flex: 1, paddingVertical: 4, paddingHorizontal: 10 },
   count: {
     flex: 1,
     borderWidth: 1,

@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { OpenTradingViewButton } from "@/components/OpenTradingViewButton";
-import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, Segmented, SkeletonScreen } from "@/components/ui";
+import { Badge, Card, EmptyState, ErrorState, FadingScrollRow, Label, SkeletonScreen, TrackSelector, UnderlineTabBar } from "@/components/ui";
 import { RiskRewardBar } from "@/components/visuals";
 import { useSmcSetups, type ScanTf } from "@/lib/queries";
-import { DASH, num, pct, rupees, rupeesCompact } from "@/lib/format";
+import { DASH, num, pct, rupees } from "@/lib/format";
 import { Spacing, Type, hairline, useColors, useIsDark, type AppColors } from "@/lib/theme";
 import { tradingViewInterval } from "@/lib/tradingview";
 import type { SmcSetup, SmcStatus } from "@/lib/types";
@@ -115,31 +115,50 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
       : DASH;
 
   return (
-    <Card stripe={tint} level={2} style={{ paddingLeft: Spacing.md + 4 }}>
+    <Card stripe={tint} radius={10} level={2} style={{ paddingLeft: 6 }}>
       <Pressable onPress={() => setOpen((o) => !o)} style={{ padding: Spacing.md }}>
         <View style={styles.head}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-              <Text style={{ color: c.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 }}>
-                {setup.symbol}
-              </Text>
+            <Text style={{ color: c.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 }}>
+              {setup.symbol}
+            </Text>
+            <Text numberOfLines={1} style={{ color: c.dim, fontSize: 10, marginTop: 3 }}>
+              {setup.side === "short" ? "Short" : "Long"}
+              {setup.timeframe ? ` · ${setup.timeframe}` : ""}
+              {setup.zone_type ? ` · ${setup.zone_type}` : ""}
+              {` · ${zone}`}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 6, flexWrap: "wrap" }}>
               <Badge text={setup.status_label} color={statusTint} small />
-              {setup.zone_type ? <Badge text={setup.zone_type} color={c.purple} small /> : null}
               {setup.counter_edge ? <Badge text="Counter-edge" color={c.amber} small /> : null}
             </View>
-            <Text numberOfLines={1} style={{ color: c.dim, fontSize: 10, marginTop: 3 }}>
-              {setup.side === "short" ? "Sell" : "Buy"} {zone}
-              {setup.trigger != null ? `  ·  trigger ${px(setup.trigger)}` : ""}
-            </Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={{ color: c.accent, fontSize: 18, fontWeight: "800", ...Type.numeric }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", ...Type.numeric }}>
+              {setup.close != null ? px(setup.close) : DASH}
+            </Text>
+            <Text style={{ color: c.accent, fontSize: 12, fontWeight: "800", marginTop: 2, ...Type.numeric }}>
               {rr(setup.rr_t1)}
             </Text>
-            <Text style={{ color: c.dim, fontSize: 8.5, letterSpacing: 0.6 }}>TO T1</Text>
           </View>
         </View>
 
+        <View style={[styles.levels, { borderTopColor: hairline(c, isDark) }]}>
+          <Level label="Trigger" value={px(setup.trigger)} color={c.text} />
+          <Level label="Entry" value={zone} color={c.text} />
+          <Level
+            label="Stop"
+            value={px(setup.stop)}
+            sub={setup.risk_pct != null ? pct(-Math.abs(setup.risk_pct), 1, false) : undefined}
+            color={c.red}
+          />
+          <Level
+            label="Target"
+            value={px(setup.t1)}
+            sub={setup.t1_basis ? String(setup.t1_basis) : undefined}
+            color={c.green}
+          />
+        </View>
         <View style={{ marginTop: Spacing.sm }}>
           <RiskRewardBar
             sl={setup.stop}
@@ -148,27 +167,6 @@ function SetupCard({ setup }: { setup: SmcSetup }) {
             t2={setup.t2}
             rr={rr(setup.rr_t1)}
             side={setup.side === "short" ? "SHORT" : "LONG"}
-          />
-        </View>
-        <View style={[styles.levels, { borderTopColor: hairline(c, isDark) }]}>
-          <Level
-            label="Stop"
-            value={px(setup.stop)}
-            sub={setup.risk_pct != null ? pct(-Math.abs(setup.risk_pct), 1, false) : undefined}
-            color={c.red}
-          />
-          <Level
-            label="T1"
-            value={px(setup.t1)}
-            sub={setup.t1_basis ? String(setup.t1_basis) : undefined}
-            color={c.green}
-          />
-          <Level label="T2" value={px(setup.t2)} sub={rr(setup.rr_t2)} color={c.green} />
-          <Level
-            label="Risk / lot"
-            value={setup.risk_per_lot != null ? rupeesCompact(setup.risk_per_lot) : DASH}
-            sub={setup.lot != null ? `lot ${num(setup.lot)}` : undefined}
-            color={c.text}
           />
         </View>
 
@@ -293,9 +291,9 @@ export function SmcPanel({
       <FadingScrollRow background={c.bg}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm }}>
           {timeframe == null ? (
-            <Segmented<ScanTf> value={tf} onChange={setLocalTf} options={TIMEFRAMES} />
+            <TrackSelector<ScanTf> value={tf} onChange={setLocalTf} options={TIMEFRAMES} />
           ) : null}
-          <Segmented<Filter>
+          <UnderlineTabBar<Filter>
             value={filter}
             onChange={setFilter}
             options={[

@@ -87,7 +87,7 @@ const screen = readFileSync(join(root, "components/mcx/AutoMcxScreen.tsx"), "utf
 const layout = readFileSync(join(root, "app/_layout.tsx"), "utf8");
 const today = readFileSync(join(root, "app/(tabs)/index.tsx"), "utf8");
 ok("the screen scrolls as one page", screen.includes("ScrollView") && screen.includes("RefreshControl"));
-ok("ledger filters use the fading segmented row", screen.includes("Segmented<McxLedgerFilter> scroll"));
+ok("ledger filters use the fading underline tab row", screen.includes("UnderlineTabBar<McxLedgerFilter> scroll"));
 ok("live mode asks for confirmation", screen.includes("confirmLive: true") && screen.includes("Switch to live trading?"));
 ok("kill switch posts a confirmed flatten", screen.includes("Flatten all") && screen.includes("killMut"));
 ok("the stack registers Auto MCX", layout.includes('name="mcx"'));

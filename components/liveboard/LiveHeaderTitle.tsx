@@ -59,16 +59,14 @@ export function LiveHeaderTitle() {
   const color = live ? c.green : board?.market_state === "pre_open" ? c.amber : board ? c.dim : c.muted;
   const sub = statusLine(board);
   return (
-    <View style={{ alignItems: "center" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+    <View>
+      <Text style={{ color: c.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 }}>Live Board</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 }}>
         <LiveDot live={live} color={color} />
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", letterSpacing: 0.2 }}>
-          Live Board
-        </Text>
+        {sub ? (
+          <Text style={{ color: c.dim, fontSize: 10, fontWeight: "700" }}>{sub}</Text>
+        ) : null}
       </View>
-      {sub ? (
-        <Text style={{ color: c.dim, fontSize: 10, fontWeight: "700", marginTop: 1 }}>{sub}</Text>
-      ) : null}
     </View>
   );
 }

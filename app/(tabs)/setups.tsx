@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Segmented } from "@/components/ui";
+import { TrackSelector, UnderlineTabBar } from "@/components/ui";
 import { SwingLowPanel } from "@/components/setups/SwingLow";
 import { EarlyEntryPanel } from "@/components/setups/EarlyEntry";
 import { SmcPanel } from "@/components/setups/Smc";
@@ -47,7 +47,7 @@ export default function SetupsScreen() {
           ) : undefined
         }
       >
-        <Segmented<Panel>
+        <UnderlineTabBar<Panel>
           scroll
           value={panel}
           onChange={setPanel}
@@ -61,7 +61,7 @@ export default function SetupsScreen() {
 
         {timed ? (
           <View style={{ marginTop: Spacing.sm }}>
-            <Segmented<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
+            <TrackSelector<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
           </View>
         ) : null}
 

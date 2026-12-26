@@ -3,7 +3,6 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -20,16 +19,8 @@ import Animated, {
 import { useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Floating frosted tab bar.
-//
-// A finger dragged across the capsule slides a glass lens from tab to tab.
-// Crossing a tab selects that screen immediately, so the bar scrubs rather
-// than waiting for the finger to lift. A tap still springs the lens across.
-//
-// The lens is the selection: an indigo-to-brand pill around the icon and its name,
-// with white type so the fill stays readable on the frosted dock.
-// The drop is inset from the capsule so the label has air, and the capsule
-// has no extra line along its top edge.
+// Full-bleed frosted desk bar. A finger dragged across the strip still scrubs
+// tabs. Selection is a sharp top accent rule, not a floating pill.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type TabIcon = React.ComponentProps<typeof Ionicons>["name"];
@@ -40,10 +31,9 @@ export interface TabMeta {
   label: string;
 }
 
-const BAR_HEIGHT = 64;
-const ROW_PAD = 6;
-// A touch wider than the old drop, still inside its own slot.
-const PILL_INSET = 3;
+const BAR_HEIGHT = 56;
+const ROW_PAD = 0;
+const PILL_INSET = 0;
 const SPRING = { damping: 18, stiffness: 230, mass: 0.62 };
 // The drop swells under a finger, then settles. Fast in, soft out.
 const SWELL = 1.09;
@@ -274,17 +264,13 @@ export function TabBar({
   ]);
 
   const pillStyle = useAnimatedStyle(() => {
-    const { slot, pillW } = metrics(rowWidth.value, countSV.value);
-    const x = ROW_PAD + progress.value * slot + (slot - pillW) / 2;
+    const { slot } = metrics(rowWidth.value, countSV.value);
+    const mark = 26;
+    const x = ROW_PAD + progress.value * slot + (slot - mark) / 2;
     return {
-      width: pillW,
-      opacity: pillW > 0 ? 1 : 0,
-      transform: [
-        { translateX: x },
-        { scaleX: stretch.value * pressed.value },
-        // Drag still lengthens the drop. A press grows it in both directions.
-        { scaleY: (1 - (stretch.value - 1) * 0.65) * pressed.value },
-      ],
+      width: mark,
+      opacity: slot > 0 ? 1 : 0,
+      transform: [{ translateX: x }],
     };
   });
 
@@ -303,23 +289,14 @@ export function TabBar({
       ? "default"
       : "systemUltraThinMaterialLight";
   const wash = c.dockBg;
-  const border = c.dockBorder;
-  const lensEdge = "rgba(255,255,255,0.28)";
+  const border = c.borderStrong;
 
   return (
-    <View
-      style={[
-        styles.shadow,
-        {
-          bottom: insets.bottom + 10,
-          shadowOpacity: isDark ? 0.62 : 0.14,
-        },
-      ]}
-    >
+    <View style={[styles.shadow, { paddingBottom: insets.bottom, backgroundColor: c.bg }]}>
       <GestureDetector gesture={gesture}>
         <Animated.View
           onLayout={(e) => onLayout(e.nativeEvent.layout.width)}
-          style={[styles.clip, { borderColor: border }]}
+          style={[styles.clip, { borderTopColor: border, height: BAR_HEIGHT }]}
           accessibilityRole="tablist"
         >
           <BlurView
@@ -330,22 +307,11 @@ export function TabBar({
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]} />
-          <View
-            pointerEvents="none"
-            style={{ position: "absolute", top: 0, left: 18, right: 18, height: 1, backgroundColor: c.specular }}
-          />
 
           <Animated.View
             pointerEvents="none"
-            style={[styles.pill, { borderColor: lensEdge, shadowColor: c.accent, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }, pillStyle]}
-          >
-            <LinearGradient
-              colors={[c.accent, c.brand]}
-              start={{ x: 0.1, y: 0 }}
-              end={{ x: 0.9, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </Animated.View>
+            style={[styles.indicator, { backgroundColor: c.accent }, pillStyle]}
+          />
 
           <View pointerEvents="none" style={styles.row}>
             {state.routes.map((route, index) => {
@@ -359,7 +325,7 @@ export function TabBar({
                   label={meta.label}
                   icon={selected ? meta.active : meta.inactive}
                   selected={selected}
-                  color={selected ? c.onBrand : c.soft}
+                  color={selected ? c.text : c.dim}
                   progress={progress}
                   onActivate={activate}
                 />
@@ -419,35 +385,22 @@ function TabSlot({
 }
 
 const styles = StyleSheet.create({
-  // Shadow sits on the outer view. The clip below has overflow:hidden, and
-  // those two cannot share a view — iOS drops the shadow.
   shadow: {
     position: "absolute",
-    left: 16,
-    right: 16,
-    height: BAR_HEIGHT,
-    borderRadius: 32,
-    // A hair of fill gives iOS a shape to shadow. The clip covers it completely.
-    backgroundColor: "rgba(0,0,0,0.01)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowRadius: 22,
-    elevation: 12,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   clip: {
-    height: BAR_HEIGHT,
-    borderRadius: 32,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     overflow: "hidden",
   },
-  pill: {
+  indicator: {
     position: "absolute",
-    top: 4,
-    bottom: 4,
+    top: 0,
+    height: 2.5,
+    width: 26,
     left: 0,
-    borderRadius: 22,
-    borderWidth: 1,
-    overflow: "hidden",
   },
   row: {
     ...StyleSheet.absoluteFillObject,
@@ -466,5 +419,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 3,
   },
-  label: { fontSize: 9.5, letterSpacing: 0.2 },
+  label: { fontSize: 10, letterSpacing: 0.3 },
 });

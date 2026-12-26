@@ -252,7 +252,7 @@ export function useReducedMotion(): boolean {
 
 export const Spacing = { xs: 4, sm: 8, md: 14, lg: 20, xl: 28, xxl: 40 };
 
-export const Radius = { sm: 8, md: 12, lg: 18, xl: 24, xxl: 32, full: 999 };
+export const Radius = { sm: 6, md: 8, lg: 10, xl: 12, xxl: 16, full: 999 };
 
 export const Type = {
   display: { fontSize: 30, fontWeight: "800", letterSpacing: -0.6 },
@@ -302,7 +302,7 @@ export function hexToRgb(hex: string): string {
 }
 
 /** Floating tab bar sits over the content, so every scroll view needs to clear it. */
-export const TAB_BAR_CLEARANCE = 112;
+export const TAB_BAR_CLEARANCE = 96;
 
 export function tierColor(c: AppColors, tier?: string | null): string {
   switch ((tier || "").toUpperCase()) {

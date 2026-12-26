@@ -8,9 +8,6 @@ import { LiveHeaderTitle } from "@/components/liveboard/LiveHeaderTitle";
 import { useColors } from "@/lib/theme";
 import { useUpstoxForegroundRefresh } from "@/components/ConnectionBanner";
 
-// Four tabs. Today keeps the current overview. Live is the board. Setups is
-// chart and price only. Season holds the monthly research tools. Search and
-// Settings live in the header, so About is no longer a tab.
 const TABS: Record<string, TabMeta & { header: string }> = {
   index:  { label: "Today",  header: "Today",  active: "sunny",     inactive: "sunny-outline" },
   live:   { label: "Live",   header: "Live",   active: "pulse",     inactive: "pulse-outline" },
@@ -20,43 +17,17 @@ const TABS: Record<string, TabMeta & { header: string }> = {
 
 const ORDER = ["index", "live", "setups", "season"] as const;
 
-function HeaderIcon({
-  name,
-  label,
-  onPress,
-}: {
-  name: React.ComponentProps<typeof Ionicons>["name"];
-  label: string;
-  onPress: () => void;
-}) {
-  const c = useColors();
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={8}
-      accessibilityLabel={label}
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: c.border,
-        backgroundColor: c.surface,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <Ionicons name={name} size={15} color={c.soft} />
-    </Pressable>
-  );
-}
-
 function HeaderActions() {
+  const c = useColors();
   const router = useRouter();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 10 }}>
-      <HeaderIcon name="search-outline" label="Search stocks" onPress={() => router.push("/search" as never)} />
-      <HeaderIcon name="settings-outline" label="Settings" onPress={() => router.push("/settings" as never)} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginRight: 14 }}>
+      <Pressable onPress={() => router.push("/search" as never)} hitSlop={10} accessibilityLabel="Search stocks">
+        <Ionicons name="search-outline" size={20} color={c.text} />
+      </Pressable>
+      <Pressable onPress={() => router.push("/settings" as never)} hitSlop={10} accessibilityLabel="Settings">
+        <Ionicons name="settings-outline" size={20} color={c.text} />
+      </Pressable>
     </View>
   );
 }
@@ -72,8 +43,9 @@ export default function TabLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: c.bg, elevation: 0, shadowOpacity: 0 },
         headerTintColor: c.text,
-        headerTitleStyle: { fontWeight: "800", fontSize: 17, color: c.text, letterSpacing: 0.3 },
+        headerTitleStyle: { fontWeight: "800", fontSize: 17, color: c.text, letterSpacing: -0.2 },
         headerShadowVisible: false,
+        headerTitleAlign: "left",
         sceneStyle: { backgroundColor: c.bg },
         headerRight: () => <HeaderActions />,
       }}
@@ -85,9 +57,9 @@ export default function TabLayout() {
           options={{
             title: TABS[name].label,
             ...(name === "index"
-              ? { headerTitle: () => <HomeHeaderTitle />, headerTitleAlign: "center" as const }
+              ? { headerTitle: () => <HomeHeaderTitle /> }
               : name === "live"
-                ? { headerTitle: () => <LiveHeaderTitle />, headerTitleAlign: "center" as const }
+                ? { headerTitle: () => <LiveHeaderTitle /> }
                 : { headerTitle: TABS[name].header }),
           }}
         />

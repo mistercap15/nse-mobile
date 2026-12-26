@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Segmented } from "@/components/ui";
+import { UnderlineTabBar } from "@/components/ui";
 import { PlaybookPanel } from "@/components/setups/Playbook";
 import RankingsScreen from "@/app/rankings";
 import CalendarScreen from "@/app/research/calendar";
@@ -43,7 +43,7 @@ export default function SeasonScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm }}>
-        <Segmented<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
+        <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
       </View>
       <View style={{ flex: 1, marginTop: Spacing.sm }}>
         {panel === "playbook" ? (
