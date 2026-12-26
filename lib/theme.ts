@@ -302,7 +302,7 @@ export function hexToRgb(hex: string): string {
 }
 
 /** Floating tab bar sits over the content, so every scroll view needs to clear it. */
-export const TAB_BAR_CLEARANCE = 96;
+export const TAB_BAR_CLEARANCE = 104;
 
 export function tierColor(c: AppColors, tier?: string | null): string {
   switch ((tier || "").toUpperCase()) {

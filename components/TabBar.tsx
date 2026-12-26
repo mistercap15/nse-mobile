@@ -3,7 +3,10 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
+import * as Haptics from "expo-haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Extrapolation,
@@ -110,6 +113,7 @@ export function TabBar({
 
   const selectTab = useCallback((target: number) => {
     if (target === indexRef.current) return;
+    void Haptics.selectionAsync().catch(() => {});
     const { navigation: nav, routes } = navRef.current;
     const route = routes[target];
     if (!route) return;
@@ -289,14 +293,23 @@ export function TabBar({
       ? "default"
       : "systemUltraThinMaterialLight";
   const wash = c.dockBg;
-  const border = c.borderStrong;
 
   return (
-    <View style={[styles.shadow, { paddingBottom: insets.bottom, backgroundColor: c.bg }]}>
+    <View
+      style={[
+        styles.shadow,
+        {
+          paddingBottom: insets.bottom,
+          backgroundColor: c.bg,
+          shadowOpacity: isDark ? 0.45 : 0.12,
+          elevation: 16,
+        },
+      ]}
+    >
       <GestureDetector gesture={gesture}>
         <Animated.View
           onLayout={(e) => onLayout(e.nativeEvent.layout.width)}
-          style={[styles.clip, { borderTopColor: border, height: BAR_HEIGHT }]}
+          style={[styles.clip, { height: BAR_HEIGHT }]}
           accessibilityRole="tablist"
         >
           <BlurView
@@ -307,6 +320,11 @@ export function TabBar({
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[c.specular, "transparent"]}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, height: 10 }}
+          />
 
           <Animated.View
             pointerEvents="none"
@@ -322,10 +340,12 @@ export function TabBar({
                 <TabSlot
                   key={route.key}
                   index={index}
+                  route={route.name}
                   label={meta.label}
-                  icon={selected ? meta.active : meta.inactive}
                   selected={selected}
-                  color={selected ? c.text : c.dim}
+                  color={selected ? c.accent : c.dim}
+                  labelColor={selected ? c.text : c.dim}
+                  backdrop={selected ? c.brandSoft : "transparent"}
                   progress={progress}
                   onActivate={activate}
                 />
@@ -338,27 +358,64 @@ export function TabBar({
   );
 }
 
+function TabGlyph({ route, color }: { route: string; color: string }) {
+  if (route === "live") {
+    return (
+      <Svg width={20} height={20} viewBox="0 0 24 24">
+        <Path d="M3 12h3l2.2-6 3.6 12L15 12h6" stroke={color} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    );
+  }
+  if (route === "setups") {
+    return (
+      <Svg width={20} height={20} viewBox="0 0 24 24">
+        <Path d="M12 3.5 4 8l8 4.5L20 8 12 3.5Z" stroke={color} strokeWidth={1.7} fill="none" strokeLinejoin="round" />
+        <Path d="M4 12.2 12 16.7 20 12.2" stroke={color} strokeWidth={1.7} fill="none" strokeLinecap="round" />
+        <Path d="M4 16.2 12 20.7 20 16.2" stroke={color} strokeWidth={1.7} fill="none" strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  if (route === "season") {
+    return (
+      <Svg width={20} height={20} viewBox="0 0 24 24">
+        <Rect x="4" y="5.5" width="16" height="14" rx="2.5" stroke={color} strokeWidth={1.7} fill="none" />
+        <Path d="M8 3.8v3.2M16 3.8v3.2M4 10h16" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24">
+      <Circle cx="12" cy="12" r="3.4" stroke={color} strokeWidth={1.7} fill="none" />
+      <Path d="M12 3.2v2.2M12 18.6v2.2M3.2 12h2.2M18.6 12h2.2M5.8 5.8l1.6 1.6M16.6 16.6l1.6 1.6M18.2 5.8l-1.6 1.6M7.4 16.6l-1.6 1.6" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 function TabSlot({
   index,
+  route,
   label,
-  icon,
   selected,
   color,
+  labelColor,
+  backdrop,
   progress,
   onActivate,
 }: {
   index: number;
+  route: string;
   label: string;
-  icon: TabIcon;
   selected: boolean;
   color: string;
+  labelColor: string;
+  backdrop: string;
   progress: SharedValue<number>;
   onActivate: (index: number) => void;
 }) {
   const anim = useAnimatedStyle(() => {
     const dist = Math.abs(progress.value - index);
     return {
-      transform: [{ scale: interpolate(dist, [0, 1], [1.05, 1], Extrapolation.CLAMP) }],
+      transform: [{ scale: interpolate(dist, [0, 1], [1.06, 1], Extrapolation.CLAMP) }],
     };
   });
 
@@ -372,10 +429,12 @@ function TabSlot({
       onAccessibilityTap={() => onActivate(index)}
     >
       <Animated.View style={[styles.itemInner, anim]}>
-        <Ionicons name={icon} size={20} color={color} />
+        <View style={[styles.iconWell, { backgroundColor: backdrop }]}>
+          <TabGlyph route={route} color={color} />
+        </View>
         <Text
           numberOfLines={1}
-          style={[styles.label, { color, fontWeight: selected ? "800" : "600" }]}
+          style={[styles.label, { color: labelColor, fontWeight: selected ? "800" : "600" }]}
         >
           {label}
         </Text>
@@ -390,10 +449,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -6 },
+    shadowRadius: 16,
   },
   clip: {
-    borderTopWidth: 1,
     overflow: "hidden",
+  },
+  iconWell: {
+    width: 34,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
   indicator: {
     position: "absolute",

@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import Svg, { Defs, Line, LinearGradient, Path, Stop } from "react-native-svg";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from "react-native-svg";
+import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import { gaugePosition, indicatorDot, moodTint } from "@/components/MoodGauge";
 import { heroTitleInk } from "@/lib/today";
 import { Type, useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
-// Precision graduated-tick Market Mood arc. Position still uses the shared
-// piecewise gauge scale so the orb and the tested dial cannot disagree.
+// Precision graduated-tick Market Mood arc. The orb is drawn in SVG so Android
+// never paints a rectangular halo or elevation box around a transparent View.
 
-const DOT = 14;
+const DOT = 7;
+const GLOW = 13;
+const PAD = 18;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function arc(cx: number, cy: number, r: number, t0: number, t1: number): string {
   const [x0, y0] = indicatorDot(cx, cy, r, t0);
@@ -40,10 +43,10 @@ export function MoodArc({
   const titleColor = isDark ? colors.text : heroTitleInk(label);
   const captionColor = colors.soft;
   const sw = 9;
-  const r = Math.max(74, Math.min((w - sw) / 2 - 18, 108));
+  const r = Math.max(74, Math.min((w - sw) / 2 - 22, 108));
   const cx = w / 2;
-  const cy = r + sw / 2 + 10;
-  const height = cy + DOT + 4;
+  const cy = r + sw / 2 + PAD;
+  const height = cy + GLOW + PAD;
   const gid = `moodArc-${label.replace(/\s+/g, "")}`;
 
   const ticks = [];
@@ -55,18 +58,17 @@ export function MoodArc({
     ticks.push({ x1, y1, x2, y2, major });
   }
 
-  const dotStyle = useAnimatedStyle(() => {
+  const glowProps = useAnimatedProps(() => {
     const theta = Math.PI * (1 - sweep.value);
     const x = cx + r * Math.cos(theta);
     const y = cy - r * Math.sin(theta);
-    return {
-      position: "absolute",
-      left: x - DOT / 2,
-      top: y - DOT / 2,
-      width: DOT,
-      height: DOT,
-      borderRadius: DOT / 2,
-    };
+    return { cx: x, cy: y };
+  });
+  const orbProps = useAnimatedProps(() => {
+    const theta = Math.PI * (1 - sweep.value);
+    const x = cx + r * Math.cos(theta);
+    const y = cy - r * Math.sin(theta);
+    return { cx: x, cy: y };
   });
 
   const caption = known ? `${(pctOffHigh as number).toFixed(1)}% off the high` : "No reading yet";
@@ -99,37 +101,19 @@ export function MoodArc({
             ))}
             <Path d={arc(cx, cy, r, 0, 1)} stroke={colors.borderStrong} strokeWidth={sw} fill="none" strokeLinecap="round" />
             <Path d={arc(cx, cy, r, 0, 1)} stroke={`url(#${gid})`} strokeWidth={sw} fill="none" strokeLinecap="round" opacity={0.95} />
+            {known ? (
+              <>
+                <AnimatedCircle animatedProps={glowProps} r={GLOW} fill={tint} opacity={0.18} />
+                <AnimatedCircle
+                  animatedProps={orbProps}
+                  r={DOT}
+                  fill={isDark ? "#F8FAFC" : "#FFFFFF"}
+                  stroke={tint}
+                  strokeWidth={3}
+                />
+              </>
+            ) : null}
           </Svg>
-          {known ? (
-            <>
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  dotStyle,
-                  {
-                    width: DOT + 12,
-                    height: DOT + 12,
-                    borderRadius: (DOT + 12) / 2,
-                    marginLeft: -6,
-                    marginTop: -6,
-                    backgroundColor: tint,
-                    opacity: 0.22,
-                  },
-                ]}
-              />
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  dotStyle,
-                  {
-                    backgroundColor: "#FFFFFF",
-                    borderWidth: 3.5,
-                    borderColor: tint,
-                  },
-                ]}
-              />
-            </>
-          ) : null}
           <View
             pointerEvents="none"
             style={{ position: "absolute", top: cy - r * 0.62, left: 28, right: 28, alignItems: "center" }}
@@ -147,7 +131,7 @@ export function MoodArc({
           </View>
         </View>
       ) : (
-        <View style={{ height: 132 }} />
+        <View style={{ height: 148 }} />
       )}
     </View>
   );

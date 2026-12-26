@@ -140,6 +140,8 @@ export default function HomeScreen() {
         band: pick.band,
         conviction: pick.conviction,
         detail: pick.sector || "Playbook pick",
+        winRate: pick.seasonality?.winRate ?? null,
+        medianReturn: pick.seasonality?.medianReturn ?? null,
       });
     }
   } else if (shortlist.length) {
@@ -149,6 +151,8 @@ export default function HomeScreen() {
         band: "EDGE",
         conviction: row.edge,
         detail: shortlistDetail(row.winRate, row.medianReturn),
+        winRate: row.winRate,
+        medianReturn: row.medianReturn,
       });
     }
   } else if (playbook.isError) {
@@ -206,6 +210,7 @@ export default function HomeScreen() {
     <PlaybookSection
       key="playbook"
       pending={playbook.isPending && playbook.data == null}
+      monthLabel={["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][month - 1]}
       regime={
         rankings.data?.regime?.label
         ?? (rankings.isPending ? "This month" : null)
@@ -237,6 +242,10 @@ export default function HomeScreen() {
       target={score ? score.target_trades : null}
       missing={!paper.isError && score == null}
       unavailable={paper.isError && score == null}
+      wins={score ? score.totals.wins : null}
+      losses={score ? score.totals.losses : null}
+      winRate={score ? score.totals.win_rate : null}
+      netR={score ? score.totals.net_r : null}
       onPress={() => go("/live?segment=paper")}
     />
   );
@@ -248,6 +257,7 @@ export default function HomeScreen() {
       armed={mcx.data?.armed ?? null}
       connected={Boolean(mcx.data?.connected)}
       todayPnl={mcx.data?.summary.today_pnl ?? null}
+      ideas={mcx.data?.ideas ?? null}
       onPress={() => go("/mcx")}
     />
   );
