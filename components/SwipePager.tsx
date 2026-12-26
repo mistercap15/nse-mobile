@@ -1,86 +1,112 @@
-import React, { useEffect, useMemo, useRef } from "react";
-import { type ViewStyle } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ScrollView,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ViewStyle,
+} from "react-native";
 import { useReducedMotion } from "@/lib/theme";
 
-// Horizontal swipe between sibling panels. The incoming panel slides in from
-// the swipe direction. Vertical motion fails the gesture so scrolling stays free.
+// Native horizontal paging. Each page sits beside the next at the measured
+// width, so a swipe drags the real screens instead of swapping one panel.
 
 export function SwipePager({
   index,
   count,
   onIndex,
-  children,
+  pages,
   style,
 }: {
   index: number;
   count: number;
   onIndex: (next: number) => void;
-  children: React.ReactNode;
+  pages: React.ReactNode[];
   style?: ViewStyle;
 }) {
   const reduced = useReducedMotion();
-  const tx = useSharedValue(0);
-  const opacity = useSharedValue(1);
-  const prev = useRef(index);
+  const scrollRef = useRef<ScrollView>(null);
+  const widthRef = useRef(0);
+  const indexRef = useRef(index);
+  const prevIndex = useRef(index);
+  const dragging = useRef(false);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  indexRef.current = index;
+
+  const scrollToIndex = (next: number, animated: boolean) => {
+    const width = widthRef.current;
+    if (width <= 0) return;
+    scrollRef.current?.scrollTo({ x: next * width, animated });
+  };
 
   useEffect(() => {
-    if (prev.current === index) return;
-    const goingNext = index > prev.current;
-    prev.current = index;
-    if (reduced) {
-      tx.value = 0;
-      opacity.value = 1;
-      return;
-    }
-    tx.value = goingNext ? 42 : -42;
-    opacity.value = 0.55;
-    tx.value = withTiming(0, { duration: 240 });
-    opacity.value = withTiming(1, { duration: 220 });
-  }, [index, opacity, reduced, tx]);
+    if (dragging.current || size.width <= 0) return;
+    const animate = prevIndex.current !== index && !reduced;
+    prevIndex.current = index;
+    scrollToIndex(index, animate);
+  }, [index, reduced, size.width]);
 
-  const gesture = useMemo(() => {
-    const go = (next: number) => {
-      if (next < 0 || next >= count || next === index) return;
-      onIndex(next);
-    };
-    return Gesture.Pan()
-      .activeOffsetX([-24, 24])
-      .failOffsetY([-14, 14])
-      .onUpdate((e) => {
-        tx.value = e.translationX * 0.28;
-      })
-      .onEnd((e) => {
-        const horizontal = Math.abs(e.translationX) >= 48 && Math.abs(e.translationX) >= Math.abs(e.translationY) * 1.5;
-        if (!horizontal) {
-          tx.value = withSpring(0, { damping: 18, stiffness: 220 });
-          return;
-        }
-        const next = e.translationX < 0 ? index + 1 : index - 1;
-        if (next < 0 || next >= count) {
-          tx.value = withSpring(0, { damping: 18, stiffness: 220 });
-          return;
-        }
-        runOnJS(go)(next);
-      });
-  }, [count, index, onIndex, tx]);
+  const settle = (offsetX: number) => {
+    const width = widthRef.current;
+    if (width <= 0) return;
+    const next = Math.max(0, Math.min(count - 1, Math.round(offsetX / width)));
+    dragging.current = false;
+    if (next !== indexRef.current) onIndex(next);
+    else scrollToIndex(next, false);
+  };
 
-  const anim = useAnimatedStyle(() => ({
-    flex: 1,
-    opacity: opacity.value,
-    transform: [{ translateX: tx.value }],
-  }));
+  const onScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    settle(event.nativeEvent.contentOffset.x);
+  };
 
   return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View style={[{ flex: 1 }, style, anim]}>{children}</Animated.View>
-    </GestureDetector>
+    <View
+      style={[{ flex: 1 }, style]}
+      onLayout={(event) => {
+        const width = Math.round(event.nativeEvent.layout.width);
+        const height = Math.round(event.nativeEvent.layout.height);
+        if (width <= 0 || height <= 0) return;
+        const widthChanged = width !== widthRef.current;
+        widthRef.current = width;
+        setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+        if (widthChanged) {
+          requestAnimationFrame(() => scrollToIndex(indexRef.current, false));
+        }
+      }}
+    >
+      {size.width > 0 ? (
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          pagingEnabled
+          nestedScrollEnabled
+          directionalLockEnabled
+          bounces={false}
+          overScrollMode="never"
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScrollBeginDrag={() => {
+            dragging.current = true;
+          }}
+          onMomentumScrollEnd={onScrollEnd}
+          onScrollEndDrag={(event) => {
+            const velocity = event.nativeEvent.velocity?.x ?? 0;
+            if (Math.abs(velocity) < 0.05) onScrollEnd(event);
+          }}
+        >
+          {pages.slice(0, count).map((page, pageIndex) => (
+            <View
+              key={pageIndex}
+              collapsable={false}
+              style={{ width: size.width, height: size.height }}
+            >
+              {page}
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+    </View>
   );
 }

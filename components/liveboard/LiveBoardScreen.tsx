@@ -125,11 +125,10 @@ export function LiveBoardScreen() {
       <View>
         <View style={{ marginTop: Spacing.md }}>
           <FlowFunnel
-            series={flowSnapshot?.series ?? []}
             universe={universe ?? data.counts.universe}
             shortlist={shortlist ?? data.counts.bullish + data.counts.bearish}
-            bullish={data.bullish.map((row) => row.symbol)}
-            bearish={data.bearish.map((row) => row.symbol)}
+            bullish={data.counts.bullish}
+            bearish={data.counts.bearish}
           />
         </View>
         {actions?.updated_at ? (
@@ -187,69 +186,74 @@ export function LiveBoardScreen() {
   }
 
   const segmentIndex = SEGMENTS.findIndex((item) => item.value === segment);
+  const page = (body: React.ReactNode) => (
+    <ScrollView
+      style={{ flex: 1 }}
+      nestedScrollEnabled
+      contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />}
+    >
+      {body}
+    </ScrollView>
+  );
 
   return (
     <>
-    <SwipePager
-      index={Math.max(0, segmentIndex)}
-      count={SEGMENTS.length}
-      onIndex={(next) => setSegment(SEGMENTS[next].value)}
-    >
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={
-        <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={c.accent} />
-      }
-    >
-      {syncing ? (
-        <ActivityIndicator pointerEvents="none" size="small" color={c.accent} style={styles.sync} />
-      ) : null}
-      {snapshot ? (
-        <View style={[styles.chips, { borderBottomColor: c.border }]}>
-          <IndexChip name="NIFTY" ltp={snapshot.indices.nifty?.ltp} changePct={snapshot.indices.nifty?.change_pct} />
-          <View style={{ width: 1, backgroundColor: c.border, marginVertical: 4 }} />
-          <IndexChip
-            name="BANKNIFTY"
-            ltp={snapshot.indices.banknifty?.ltp}
-            changePct={snapshot.indices.banknifty?.change_pct}
-          />
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.md }}>
+        {syncing ? (
+          <ActivityIndicator pointerEvents="none" size="small" color={c.accent} style={styles.sync} />
+        ) : null}
+        {snapshot ? (
+          <View style={[styles.chips, { borderBottomColor: c.border }]}>
+            <IndexChip name="NIFTY" ltp={snapshot.indices.nifty?.ltp} changePct={snapshot.indices.nifty?.change_pct} />
+            <View style={{ width: 1, backgroundColor: c.border, marginVertical: 4 }} />
+            <IndexChip
+              name="BANKNIFTY"
+              ltp={snapshot.indices.banknifty?.ltp}
+              changePct={snapshot.indices.banknifty?.change_pct}
+            />
+          </View>
+        ) : null}
+        <Text
+          numberOfLines={1}
+          style={{ color: c.soft, fontSize: 12, fontWeight: "700", marginTop: snapshot ? Spacing.sm : 0 }}
+        >
+          {funnelSummaryLine({
+            universe,
+            shortlist,
+            bullish: snapshot?.counts.bullish,
+            bearish: snapshot?.counts.bearish,
+          })}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open Auto MCX"
+          onPress={() => router.push("/mcx" as never)}
+          style={({ pressed }) => [
+            styles.mcxLink,
+            { opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Ionicons name="diamond-outline" size={16} color={c.amber} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }}>Auto MCX</Text>
+            <Text style={{ color: c.dim, fontSize: 11, marginTop: 2 }}>Gold Mini · Silver Mini · paper first</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={c.dim} />
+        </Pressable>
+        <View style={{ marginTop: Spacing.sm }}>
+          <UnderlineTabBar<LiveSegment> value={segment} onChange={setSegment} options={SEGMENTS} />
         </View>
-      ) : null}
-      <Text
-        numberOfLines={1}
-        style={{ color: c.soft, fontSize: 12, fontWeight: "700", marginTop: snapshot ? Spacing.sm : 0 }}
-      >
-        {funnelSummaryLine({
-          universe,
-          shortlist,
-          bullish: snapshot?.counts.bullish,
-          bearish: snapshot?.counts.bearish,
-        })}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Open Auto MCX"
-        onPress={() => router.push("/mcx" as never)}
-        style={({ pressed }) => [
-          styles.mcxLink,
-          { opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <Ionicons name="diamond-outline" size={16} color={c.amber} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }}>Auto MCX</Text>
-          <Text style={{ color: c.dim, fontSize: 11, marginTop: 2 }}>Gold Mini · Silver Mini · paper first</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={c.dim} />
-      </Pressable>
-      <View style={{ marginTop: Spacing.sm }}>
-        <UnderlineTabBar<LiveSegment> value={segment} onChange={setSegment} options={SEGMENTS} />
       </View>
-      {segment === "actions" ? actionsBody : segment === "ideas" ? ideasBody : paperBody}
-    </ScrollView>
-    </SwipePager>
+      <SwipePager
+        index={Math.max(0, segmentIndex)}
+        count={SEGMENTS.length}
+        onIndex={(next) => setSegment(SEGMENTS[next].value)}
+        pages={[page(actionsBody), page(ideasBody), page(paperBody)]}
+      />
+    </View>
     <SymbolChartModal symbol={chartSymbol} visible={chartSymbol != null} onClose={() => setChartSymbol(null)} />
     </>
   );

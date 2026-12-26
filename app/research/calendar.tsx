@@ -44,6 +44,7 @@ export default function CalendarScreen({ embedded = false }: { embedded?: boolea
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
+      nestedScrollEnabled
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Twelve months of seasonal edge</Label>
