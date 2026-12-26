@@ -9,7 +9,7 @@ import {
   EmptyState,
   ErrorState,
   Label,
-  Segmented,
+  TrackSelector,
   SectionHeader,
   SkeletonScreen,
   StatCard,
@@ -76,7 +76,7 @@ export default function RankingsScreen({ embedded = false }: { embedded?: boolea
         <MonthPicker value={month} onChange={setMonth} />
 
         <View style={{ marginTop: Spacing.md }}>
-          <Segmented<Side>
+          <TrackSelector<Side>
             value={side}
             onChange={setSide}
             options={[

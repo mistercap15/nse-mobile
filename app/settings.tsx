@@ -6,7 +6,7 @@ import * as Updates from "expo-updates";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BullMark } from "@/components/BullMark";
 import { CapitalPanel } from "@/components/setups/Capital";
-import { Badge, Button, Card, Label, SectionHeader, Segmented } from "@/components/ui";
+import { Badge, Button, Card, Label, SectionHeader, TrackSelector } from "@/components/ui";
 import { signOut } from "@/lib/client";
 import { API_BASE, IS_LOCAL_API } from "@/lib/config";
 import { APP_TITLE, DEVELOPER } from "@/lib/developer";
@@ -262,7 +262,7 @@ export default function SettingsScreen() {
             <Text style={{ color: c.soft, fontSize: 12, flex: 1 }}>Appearance</Text>
           </View>
           <View style={{ marginTop: Spacing.sm }}>
-            <Segmented<ThemeMode>
+            <TrackSelector<ThemeMode>
               value={themeMode}
               onChange={setThemeMode}
               options={[

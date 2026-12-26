@@ -44,13 +44,20 @@ function ActionCard({ row, onOpen }: { row: ActionRow; onOpen: (symbol: string) 
       onPress={() => onOpen(row.symbol)}
       style={{ marginTop: Spacing.sm }}
     >
-      <Card stripe={sideColor} style={{ padding: Spacing.md, paddingLeft: Spacing.md + 4 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", flex: 1 }} numberOfLines={1}>
-            {row.symbol}
-          </Text>
-          <Badge text={signalSideLabel(long ? "bullish" : "bearish")} color={sideColor} small />
-          <Badge text={ACTION_STATE_LABEL[row.state]} color={chip} small />
+      <Card stripe={sideColor} radius={10} style={{ padding: Spacing.md, paddingLeft: Spacing.md + 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>
+              {row.symbol}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
+              <Badge text={signalSideLabel(long ? "bullish" : "bearish")} color={sideColor} small />
+              <Badge text={ACTION_STATE_LABEL[row.state]} color={chip} small />
+            </View>
+          </View>
+          {row.ltp != null ? (
+            <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", ...Type.numeric }}>{num(row.ltp, 2)}</Text>
+          ) : null}
         </View>
         {row.reason ? (
           <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: 8 }} numberOfLines={3}>
@@ -58,10 +65,13 @@ function ActionCard({ row, onOpen }: { row: ActionRow; onOpen: (symbol: string) 
           </Text>
         ) : null}
         {row.plan ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 10 }}>
+          <View style={{ flexDirection: "row", marginTop: 12, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
             <Level label="Entry" value={num(row.plan.entry, 2)} />
+            <View style={{ width: 1, backgroundColor: c.border, marginHorizontal: 8 }} />
             <Level label="Stop" value={num(row.plan.stop, 2)} />
+            <View style={{ width: 1, backgroundColor: c.border, marginHorizontal: 8 }} />
             <Level label="Target" value={num(row.plan.target, 2)} />
+            <View style={{ width: 1, backgroundColor: c.border, marginHorizontal: 8 }} />
             <Level label="R:R" value={row.plan.rr.toFixed(2)} />
           </View>
         ) : null}

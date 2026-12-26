@@ -84,8 +84,8 @@ assert.match(theme, /brand:\s*"#292177"/);
 assert.match(theme, /onBrand:\s*"#FFFFFF"/);
 const tab = await read("components/TabBar.tsx");
 const ui = await read("components/ui.tsx");
-assert.match(tab, /c\.brand/);
-assert.match(tab, /c\.onBrand/);
+assert.match(tab, /c\.accent/);
+assert.match(tab, /c\.text/);
 assert.match(ui, /c\.brand/);
 assert.match(ui, /c\.onBrand/);
 

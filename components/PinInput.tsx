@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Radius, Spacing, Type, useColors, useIsDark } from "@/lib/theme";
+import { Radius, Spacing, Type, useColors } from "@/lib/theme";
 
 // Six-digit PIN vault. Glowing dots show progress; the circular glass keypad
 // is the primary entry. A hidden TextInput stays mounted so a hardware
@@ -20,7 +20,6 @@ export function PinInput({
   error?: boolean;
 }) {
   const c = useColors();
-  const isDark = useIsDark();
   const [value, setValue] = useState("");
   const inputRef = useRef<TextInput>(null);
 
@@ -80,7 +79,7 @@ export function PinInput({
               styles.key,
               {
                 borderColor: key ? c.border : "transparent",
-                backgroundColor: key ? (pressed ? c.cardElevated : c.surface) : "transparent",
+                backgroundColor: key ? (pressed ? c.surface : "transparent") : "transparent",
                 opacity: disabled ? 0.45 : 1,
                 transform: [{ scale: pressed && key ? 0.96 : 1 }],
               },
@@ -114,9 +113,7 @@ export function PinInput({
         }}
         style={{ marginTop: Spacing.sm }}
       >
-        <Text style={{ color: c.dim, fontSize: 11, textAlign: "center" }}>
-          {isDark ? "Glass vault · 6 digits" : "Porcelain vault · 6 digits"}
-        </Text>
+        <Text style={{ color: c.dim, fontSize: 11, textAlign: "center" }}>6-digit vault</Text>
       </Pressable>
     </View>
   );

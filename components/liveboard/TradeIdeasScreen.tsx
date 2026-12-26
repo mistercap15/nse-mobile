@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
-import { Badge, ErrorState, Loading, Segmented } from "@/components/ui";
+import { Badge, ErrorState, Loading, TrackSelector } from "@/components/ui";
 import { PAPER_NOTE, isPaperTest } from "@/lib/actions";
 import { boardErrorInfo, cachedPaperTest, cachedSignals, usePaperTest, useTradeIdeas } from "@/lib/board";
 import type { SignalFilter } from "@/lib/signals";
@@ -54,7 +54,7 @@ export function TradeIdeasScreen() {
           </View>
         ) : null}
         <PaperScorecard payload={scorecard} />
-        <Segmented<SignalFilter> scroll value={filter} onChange={setFilter} options={FILTERS} />
+        <TrackSelector<SignalFilter> value={filter} onChange={setFilter} options={FILTERS} />
         {payload?.updated_at ? (
           <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: Spacing.sm }}>
             {`Updated ${payload.updated_at}`}

@@ -2,12 +2,12 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
-import { Badge, Card, Skeleton } from "@/components/ui";
+import { Badge, Skeleton } from "@/components/ui";
 import { ACTION_STATE_LABEL, ZONES_FORMING } from "@/lib/actions";
 import { pct } from "@/lib/format";
 import { paperProgress } from "@/lib/papertest";
 import { paperFraction, type TodayAction, type TodaySetup } from "@/lib/today";
-import { Radius, Spacing, Type, hairline, useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/theme";
+import { Spacing, Type, hairline, useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/theme";
 
 // Curated blocks under the hero. The whole card is the tap target, and the
 // order follows the cash session: act-now first while the market is open,
@@ -60,27 +60,16 @@ function Section({
         onPress={onPress}
         style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1, marginTop: Spacing.lg })}
       >
-        <Card style={{ padding: Spacing.md }}>
+        <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: Radius.sm,
-                backgroundColor: c.accentBg,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Ionicons name={icon} size={14} color={c.accent} />
-            </View>
-            <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", flex: 1 }} numberOfLines={1}>
+            <Ionicons name={icon} size={13} color={c.dim} />
+            <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", flex: 1 }} numberOfLines={1}>
               {title}
             </Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+            <Ionicons name="chevron-forward" size={14} color={c.dim} />
           </View>
           {children}
-        </Card>
+        </View>
       </Pressable>
     </Animated.View>
   );
