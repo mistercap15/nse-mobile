@@ -54,6 +54,7 @@ export default function BacktestScreen({ embedded = false }: { embedded?: boolea
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
+      nestedScrollEnabled
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Seasonal system vs benchmark</Label>

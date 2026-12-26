@@ -27,54 +27,74 @@ const TIMEFRAMES: { value: ScanTf; label: string }[] = [
   { value: "1d", label: "1D" },
 ];
 
+function PageScroll({
+  children,
+  refresh,
+}: {
+  children: React.ReactNode;
+  refresh?: PullRefresh | null;
+}) {
+  const c = useColors();
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      nestedScrollEnabled
+      contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        refresh ? (
+          <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={c.accent} />
+        ) : undefined
+      }
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 export default function SetupsScreen() {
   const c = useColors();
   const [panel, setPanel] = useState<Panel>("smc");
   const [tf, setTf] = useState<ScanTf>("15m");
-  const [pullRefresh, setPullRefresh] = useState<PullRefresh | null>(null);
-  const bindPullRefresh = useCallback((next: PullRefresh | null) => {
-    setPullRefresh(next);
+  const [smcRefresh, setSmcRefresh] = useState<PullRefresh | null>(null);
+  const [patternsRefresh, setPatternsRefresh] = useState<PullRefresh | null>(null);
+  const bindSmcRefresh = useCallback((next: PullRefresh | null) => {
+    setSmcRefresh(next);
   }, []);
-  const timed = panel === "smc" || panel === "patterns";
+  const bindPatternsRefresh = useCallback((next: PullRefresh | null) => {
+    setPatternsRefresh(next);
+  }, []);
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
-      <SwipePager index={PANELS.indexOf(panel)} count={PANELS.length} onIndex={(next) => setPanel(PANELS[next])}>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            pullRefresh ? (
-              <RefreshControl
-                refreshing={pullRefresh.refreshing}
-                onRefresh={pullRefresh.onRefresh}
-                tintColor={c.accent}
-              />
-            ) : undefined
-          }
-        >
-          <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
-
-          {timed ? (
-            <View style={{ marginTop: Spacing.sm }}>
-              <TrackSelector<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
+      <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm }}>
+        <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
+      </View>
+      <SwipePager
+        index={PANELS.indexOf(panel)}
+        count={PANELS.length}
+        onIndex={(next) => setPanel(PANELS[next])}
+        pages={[
+          <PageScroll key="smc" refresh={smcRefresh}>
+            <TrackSelector<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
+            <View style={{ marginTop: Spacing.md }}>
+              <SmcPanel timeframe={tf} onRefreshChange={bindSmcRefresh} />
             </View>
-          ) : null}
-
-          <View style={{ marginTop: Spacing.md }}>
-            {panel === "smc" ? (
-              <SmcPanel timeframe={tf} onRefreshChange={bindPullRefresh} />
-            ) : panel === "patterns" ? (
-              <PatternsPanel timeframe={tf} onRefreshChange={bindPullRefresh} />
-            ) : panel === "swing" ? (
-              <SwingLowPanel />
-            ) : (
-              <EarlyEntryPanel />
-            )}
-          </View>
-        </ScrollView>
-      </SwipePager>
+          </PageScroll>,
+          <PageScroll key="patterns" refresh={patternsRefresh}>
+            <TrackSelector<ScanTf> value={tf} onChange={setTf} options={TIMEFRAMES} />
+            <View style={{ marginTop: Spacing.md }}>
+              <PatternsPanel timeframe={tf} onRefreshChange={bindPatternsRefresh} />
+            </View>
+          </PageScroll>,
+          <PageScroll key="swing">
+            <SwingLowPanel />
+          </PageScroll>,
+          <PageScroll key="early">
+            <EarlyEntryPanel />
+          </PageScroll>,
+        ]}
+      />
     </SafeAreaView>
   );
 }

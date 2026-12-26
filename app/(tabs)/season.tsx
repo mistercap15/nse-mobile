@@ -40,40 +40,34 @@ export default function SeasonScreen() {
   }, [params.panel]);
 
   return (
-    <SwipePager
-      index={PANELS.indexOf(panel)}
-      count={PANELS.length}
-      onIndex={(next) => setPanel(PANELS[next])}
-      style={{ backgroundColor: c.bg }}
-    >
-      <View style={{ flex: 1, backgroundColor: c.bg }}>
-        <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm }}>
-          <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
-        </View>
-        <View style={{ flex: 1, marginTop: Spacing.sm }}>
-          {panel === "playbook" ? (
-            <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm }}>
+        <UnderlineTabBar<Panel> scroll value={panel} onChange={setPanel} options={OPTIONS} />
+      </View>
+      <View style={{ flex: 1, marginTop: Spacing.sm }}>
+        <SwipePager
+          index={PANELS.indexOf(panel)}
+          count={PANELS.length}
+          onIndex={(next) => setPanel(PANELS[next])}
+          pages={[
+            <SafeAreaView key="playbook" edges={["bottom"]} style={{ flex: 1 }}>
               <ScrollView
                 style={{ flex: 1 }}
+                nestedScrollEnabled
                 contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}
                 keyboardShouldPersistTaps="handled"
               >
                 <PlaybookPanel />
               </ScrollView>
-            </SafeAreaView>
-          ) : panel === "rankings" ? (
-            <RankingsScreen embedded />
-          ) : panel === "calendar" ? (
-            <CalendarScreen embedded />
-          ) : panel === "sectors" ? (
-            <SectorRotationScreen embedded />
-          ) : panel === "screener" ? (
-            <ScreenerScreen embedded />
-          ) : (
-            <BacktestScreen embedded />
-          )}
-        </View>
+            </SafeAreaView>,
+            <RankingsScreen key="rankings" embedded />,
+            <CalendarScreen key="calendar" embedded />,
+            <SectorRotationScreen key="sectors" embedded />,
+            <ScreenerScreen key="screener" embedded />,
+            <BacktestScreen key="backtest" embedded />,
+          ]}
+        />
       </View>
-    </SwipePager>
+    </View>
   );
 }

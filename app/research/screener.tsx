@@ -67,6 +67,7 @@ export default function ScreenerScreen({ embedded = false }: { embedded?: boolea
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
+      nestedScrollEnabled
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}
     >
       <Label>Universe · {MONTH_FULL[month - 1]}</Label>
