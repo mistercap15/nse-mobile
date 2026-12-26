@@ -85,7 +85,7 @@ export function AutoMcxSection({
     <Module onPress={onPress} label="Auto MCX">
       <View style={{ borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.card }}>
         <View style={{ height: 3, backgroundColor: amber }} />
-        <View style={{ padding: Spacing.md, backgroundColor: isDark ? "rgba(245,158,11,0.08)" : "rgba(217,119,6,0.06)" }}>
+        <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, backgroundColor: isDark ? "rgba(245,158,11,0.08)" : "rgba(217,119,6,0.06)" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: armed ? amber : c.dim }} />
             <Text style={{ color: amber, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 }}>COMMODITIES COCKPIT</Text>
@@ -93,20 +93,20 @@ export function AutoMcxSection({
             <Text style={{ color: c.soft, fontSize: 10, fontWeight: "800", ...Type.numeric }}>{status}</Text>
           </View>
           {pending ? (
-            <Skeleton height={28} style={{ marginTop: 12 }} />
+            <Skeleton height={28} style={{ marginTop: 16 }} />
           ) : (
-            <Text style={{ color: todayPnl == null ? c.text : todayPnl >= 0 ? c.bullBright : c.bearBright, fontSize: 28, fontWeight: "800", marginTop: 8, letterSpacing: -0.8, ...Type.numeric }}>
+            <Text style={{ color: todayPnl == null ? c.text : todayPnl >= 0 ? c.bullBright : c.bearBright, fontSize: 28, fontWeight: "800", marginTop: 14, letterSpacing: -0.8, ...Type.numeric }}>
               {todayPnl == null ? "—" : `${todayPnl >= 0 ? "+" : ""}₹${Math.round(todayPnl).toLocaleString("en-IN")}`}
             </Text>
           )}
-          <View style={{ flexDirection: "row", marginTop: 12, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
+          <View style={{ flexDirection: "row", marginTop: 16, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 14 }}>
             {(ideas ?? []).slice(0, 2).map((idea, i) => (
-              <View key={idea.symbol} style={{ flex: 1, paddingLeft: i ? 12 : 0, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }}>
+              <View key={idea.symbol} style={{ flex: 1, paddingLeft: i ? 16 : 0, paddingRight: i ? 0 : 12, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }}>
                 <Text style={{ color: c.dim, fontSize: 9, fontWeight: "800", letterSpacing: 0.7 }}>{idea.symbol === "GOLDM" ? "GOLD MINI" : "SILVER MINI"}</Text>
-                <Text style={{ color: c.text, fontSize: 14, fontWeight: "800", marginTop: 3, ...Type.numeric }}>
+                <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", marginTop: 6, ...Type.numeric }}>
                   {idea.ltp == null ? "—" : idea.ltp.toLocaleString("en-IN")}
                 </Text>
-                <Text style={{ color: c.soft, fontSize: 10, marginTop: 2, ...Type.numeric }}>
+                <Text style={{ color: c.soft, fontSize: 11, marginTop: 4, ...Type.numeric }}>
                   {idea.trigger_price == null ? idea.status : `Trigger ${idea.trigger_price.toLocaleString("en-IN")}`}
                 </Text>
               </View>
@@ -135,40 +135,40 @@ export function ActNowSection({
   const c = useColors();
   return (
     <Module onPress={onPress} label="Act now">
-      <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginBottom: 8 }}>LIVE ACTION DECK</Text>
+      <Text style={{ color: c.dim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginBottom: 4 }}>ACT NOW</Text>
       {pending ? (
         <View style={{ gap: 8 }}>
-          <Skeleton height={52} />
-          <Skeleton height={52} />
+          <Skeleton height={44} />
+          <Skeleton height={44} />
         </View>
       ) : forming ? (
-        <Text style={{ color: c.soft, fontSize: 13 }}>{ZONES_FORMING}</Text>
+        <Text style={{ color: c.soft, fontSize: 13, marginTop: 8 }}>{ZONES_FORMING}</Text>
       ) : rows.length === 0 ? (
-        <Text style={{ color: c.soft, fontSize: 13 }}>Nothing to act on right now.</Text>
+        <Text style={{ color: c.soft, fontSize: 13, marginTop: 8 }}>Nothing to act on right now.</Text>
       ) : (
         rows.map((row) => {
-          const tone = stateColor(c, row.state);
-          const hot = row.state === "ENTER" || row.state === "IN_TRADE";
+          const long = row.side !== "short";
           return (
             <View
               key={row.symbol}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                marginTop: 8,
-                paddingVertical: 10,
-                paddingHorizontal: 10,
-                borderRadius: 8,
-                backgroundColor: hot ? (row.side === "short" ? c.bearBg : c.bullBg) : c.surface,
-                borderLeftWidth: 3,
-                borderLeftColor: row.side === "short" ? c.bearBright : c.bullBright,
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: c.border,
+                gap: 10,
               }}
             >
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: c.text, fontSize: 15, fontWeight: "800" }}>{row.symbol}</Text>
-                <Text style={{ color: c.soft, fontSize: 11, marginTop: 2 }} numberOfLines={1}>{row.reason || actionLabel(row.state)}</Text>
+                <Text style={{ color: long ? c.bullBright : c.bearBright, fontSize: 11, fontWeight: "800", marginTop: 2 }}>
+                  {long ? "LONG" : "SHORT"}
+                </Text>
               </View>
-              <Text style={{ color: tone, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{actionLabel(row.state).toUpperCase()}</Text>
+              <Text style={{ color: stateColor(c, row.state), fontSize: 11, fontWeight: "800", letterSpacing: 0.5 }}>
+                {actionLabel(row.state).toUpperCase()}
+              </Text>
             </View>
           );
         })

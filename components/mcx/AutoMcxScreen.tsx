@@ -181,7 +181,7 @@ function IdeaCard({ idea }: { idea: McxIdea }) {
   const pos = idea.open_position;
 
   return (
-    <Card stripe={tint} style={{ padding: Spacing.md, paddingLeft: Spacing.md + 4 }}>
+    <Card stripe={tint} style={{ padding: 18, paddingLeft: 20, paddingBottom: 18 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: Spacing.sm }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: c.text, fontSize: 16, fontWeight: "800" }}>{symbolLabel(idea.symbol)}</Text>
@@ -240,7 +240,7 @@ function TradeCard({ trade }: { trade: McxTrade }) {
   const c = useColors();
   const sideTint = String(trade.side).toUpperCase() === "SHORT" ? c.red : c.green;
   return (
-    <Card style={{ padding: Spacing.md }}>
+    <Card style={{ padding: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={{ color: c.text, fontSize: 14, fontWeight: "800", flex: 1 }} numberOfLines={1}>
           {trade.contract ?? symbolLabel(String(trade.symbol))}
@@ -288,7 +288,7 @@ function StatusCard({
   const tokenTint = tokenOk ? c.green : c.amber;
 
   return (
-    <Card tint={modeColor(c, status.mode)} style={{ padding: Spacing.md }}>
+    <Card tint={modeColor(c, status.mode)} style={{ padding: 18 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <View>
           <Label>Execution</Label>
@@ -421,13 +421,13 @@ export function AutoMcxScreen() {
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
+        contentContainerStyle={{ padding: 18, paddingBottom: Spacing.xxl }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.accent} />}
       >
         {!view.connected ? <WaitingBanner reason={view.waitingReason ?? "Waiting for Droplet connection"} /> : null}
 
-        <View style={{ marginBottom: Spacing.md, paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        <View style={{ marginBottom: Spacing.lg, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: c.border }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <Label>T2-B1 paper P&L</Label>
             <Text style={{ color: view.mode === "LIVE" ? c.red : c.amber, fontSize: 10, fontWeight: "800", letterSpacing: 0.8 }}>
@@ -464,7 +464,7 @@ export function AutoMcxScreen() {
         ) : null}
 
         <SectionHeader icon="flash" title="Today's ideas" tint={c.amber} />
-        <View style={{ gap: Spacing.sm }}>
+        <View style={{ gap: 14 }}>
           {view.ideas.map((idea) => (
             <IdeaCard key={idea.symbol} idea={idea} />
           ))}
@@ -611,9 +611,9 @@ const styles = StyleSheet.create({
   },
   levels: {
     flexDirection: "row",
-    gap: Spacing.xs,
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
+    gap: 12,
+    marginTop: 16,
+    paddingTop: 16,
     borderTopWidth: 1,
   },
   position: {

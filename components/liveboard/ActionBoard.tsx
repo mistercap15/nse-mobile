@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Badge, Card } from "@/components/ui";
-import { ObZoneStrip } from "@/components/visuals";
 import {
   ACTION_STATE_LABEL,
   NO_NEW_ENTRIES,
@@ -18,7 +17,6 @@ import {
   type ActionsPayload,
 } from "@/lib/actions";
 import { num } from "@/lib/format";
-import { signalSideLabel } from "@/lib/signals";
 import { Spacing, Type, useColors, type AppColors } from "@/lib/theme";
 
 function stateColor(c: AppColors, state: ActionState): string {
@@ -28,80 +26,47 @@ function stateColor(c: AppColors, state: ActionState): string {
   return c.dim;
 }
 
-function rangeLabel(top: number, bottom: number): string {
-  return `${num(bottom, 2)}–${num(top, 2)}`;
+function zoneLabel(row: ActionRow): string {
+  if (row.pullback_zone) return `${num(row.pullback_zone.bottom, 2)}–${num(row.pullback_zone.top, 2)}`;
+  if (row.plan) return num(row.plan.entry, 2);
+  return "—";
 }
 
 function ActionCard({ row, onOpen }: { row: ActionRow; onOpen: (symbol: string) => void }) {
   const c = useColors();
   const long = row.side !== "short";
-  const sideColor = long ? c.green : c.red;
+  const sideColor = long ? c.bullBright : c.bearBright;
   const chip = stateColor(c, row.state);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${row.symbol}`}
       onPress={() => onOpen(row.symbol)}
-      style={{ marginTop: Spacing.sm }}
+      style={{ paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.border }}
     >
-      <Card stripe={sideColor} radius={10} style={{ padding: Spacing.md, paddingLeft: Spacing.md + 6 }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ color: c.text, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>
-              {row.symbol}
-            </Text>
-            <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
-              <Badge text={signalSideLabel(long ? "bullish" : "bearish")} color={sideColor} small />
-              <Badge text={ACTION_STATE_LABEL[row.state]} color={chip} small />
-            </View>
-          </View>
-          {row.ltp != null ? (
-            <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", ...Type.numeric }}>{num(row.ltp, 2)}</Text>
-          ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: "800" }} numberOfLines={1}>
+            {row.symbol}
+          </Text>
+          <Text style={{ color: sideColor, fontSize: 11, fontWeight: "800", marginTop: 3, letterSpacing: 0.4 }}>
+            {long ? "LONG" : "SHORT"}
+          </Text>
         </View>
-        {row.reason ? (
-          <Text style={{ color: c.soft, fontSize: 13, lineHeight: 18, marginTop: 8 }} numberOfLines={3}>
-            {row.reason}
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", ...Type.numeric }}>
+            {row.ltp == null ? "—" : num(row.ltp, 2)}
           </Text>
-        ) : null}
-        {row.plan ? (
-          <View style={{ flexDirection: "row", marginTop: 12, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
-            <Level label="Entry" value={num(row.plan.entry, 2)} />
-            <View style={{ width: 1, backgroundColor: c.border, marginHorizontal: 8 }} />
-            <Level label="Stop" value={num(row.plan.stop, 2)} />
-            <View style={{ width: 1, backgroundColor: c.border, marginHorizontal: 8 }} />
-            <Level label="Target" value={num(row.plan.target, 2)} />
-            <View style={{ width: 1, backgroundColor: c.border, marginHorizontal: 8 }} />
-            <Level label="R:R" value={row.plan.rr.toFixed(2)} />
-          </View>
-        ) : null}
-        {row.plan?.valid_until || row.distance_to_entry_pct != null ? (
-          <Text style={{ color: c.dim, fontSize: 11, marginTop: 8 }}>
-            {[
-              row.plan?.valid_until ? `Until ${row.plan.valid_until}` : null,
-              row.distance_to_entry_pct != null ? `${Math.abs(row.distance_to_entry_pct).toFixed(1)}% to entry` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+          <Text style={{ color: chip, fontSize: 11, fontWeight: "800", marginTop: 3, letterSpacing: 0.4 }}>
+            {ACTION_STATE_LABEL[row.state].toUpperCase()}
           </Text>
-        ) : null}
-        {row.pullback_zone ? (
-          <View style={{ marginTop: 10 }}>
-            <ObZoneStrip
-              low={row.pullback_zone.bottom}
-              high={row.pullback_zone.top}
-              ltp={row.ltp}
-              side={long ? "BUY" : "SELL"}
-            />
-          </View>
-        ) : null}
-        {row.deep_zone ? (
-          <Text style={{ color: c.dim, fontSize: 11, lineHeight: 16, marginTop: 6, ...Type.numeric }}>
-            Deep zone {rangeLabel(row.deep_zone.top, row.deep_zone.bottom)}
-            {row.ltp != null ? ` · LTP ${num(row.ltp, 2)}` : ""}
-          </Text>
-        ) : null}
-      </Card>
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", marginTop: 12 }}>
+        <Level label="Zone" value={zoneLabel(row)} />
+        <Level label="Stop" value={row.plan ? num(row.plan.stop, 2) : "—"} />
+        <Level label="Target" value={row.plan ? num(row.plan.target, 2) : "—"} />
+      </View>
     </Pressable>
   );
 }
@@ -120,9 +85,9 @@ function PaperMark({ on }: { on: boolean }) {
 function Level({ label, value }: { label: string; value: string }) {
   const c = useColors();
   return (
-    <View style={{ minWidth: 72 }}>
-      <Text style={{ color: c.dim, fontSize: 9, fontWeight: "700", letterSpacing: 0.3 }}>{label.toUpperCase()}</Text>
-      <Text style={{ color: c.text, fontSize: 13, fontWeight: "800", marginTop: 2, ...Type.numeric }}>{value}</Text>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={{ color: c.dim, fontSize: 9, fontWeight: "700", letterSpacing: 0.4 }}>{label.toUpperCase()}</Text>
+      <Text style={{ color: c.text, fontSize: 13, fontWeight: "800", marginTop: 3, ...Type.numeric }}>{value}</Text>
     </View>
   );
 }
