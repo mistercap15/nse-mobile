@@ -1,27 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Defs, Line, LinearGradient, Path, Stop } from "react-native-svg";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { gaugePosition, indicatorDot, moodTint } from "@/components/MoodGauge";
 import { heroTitleInk } from "@/lib/today";
-import { DarkColors, Type, useColors, useIsDark, useReducedMotion } from "@/lib/theme";
+import { Type, useColors, useIsDark, useReducedMotion } from "@/lib/theme";
 
-// Semicircular Market Mood arc for the Today hero. The position uses the same
-// piecewise scale as MoodGauge, so the dot and the tested dial cannot disagree.
-// The label sits in the well; the dot stays on the rim.
-//
-// The dot is placed with indicatorDot (the same point the stroke is drawn
-// through). A rotated box the size of the full circle, spun the other way,
-// travels the lower semicircle and lands in the gap under the subtitle.
+// Precision graduated-tick Market Mood arc. Position still uses the shared
+// piecewise gauge scale so the orb and the tested dial cannot disagree.
 
-const BANDS = [
-  { label: "Extreme Fear", t0: 0, t1: 0.25 },
-  { label: "Fear", t0: 0.25, t1: 0.5 },
-  { label: "Greed", t0: 0.5, t1: 0.75 },
-  { label: "Extreme Greed", t0: 0.75, t1: 1 },
-] as const;
-
-const DOT = 12;
+const DOT = 14;
 
 function arc(cx: number, cy: number, r: number, t0: number, t1: number): string {
   const [x0, y0] = indicatorDot(cx, cy, r, t0);
@@ -49,22 +37,25 @@ export function MoodArc({
   }, [target, reduced, sweep]);
 
   const tint = moodTint(label, colors, isDark);
-  const titleColor = isDark ? tint : heroTitleInk(label);
-  const captionColor = isDark ? DarkColors.soft : "#3A3A34";
-  const track = isDark ? "rgba(255,255,255,0.08)" : "rgba(26,26,26,0.12)";
-  const idle = isDark ? 0.22 : 0.30;
-  const sw = 12;
-  const r = Math.max(78, Math.min((w - sw) / 2 - 10, 116));
+  const titleColor = isDark ? colors.text : heroTitleInk(label);
+  const captionColor = colors.soft;
+  const sw = 9;
+  const r = Math.max(74, Math.min((w - sw) / 2 - 18, 108));
   const cx = w / 2;
-  const cy = r + sw / 2 + 6;
-  // The endpoints sit on the baseline. Half the dot hangs below cy; this is
-  // the room that keeps that cap inside the gauge instead of the card below.
-  const height = cy + DOT;
-  const gap = sw / 2 / (Math.PI * r);
+  const cy = r + sw / 2 + 10;
+  const height = cy + DOT + 4;
+  const gid = `moodArc-${label.replace(/\s+/g, "")}`;
+
+  const ticks = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const major = i % 6 === 0;
+    const [x1, y1] = indicatorDot(cx, cy, major ? r - 18 : r - 15, t);
+    const [x2, y2] = indicatorDot(cx, cy, r - 11, t);
+    ticks.push({ x1, y1, x2, y2, major });
+  }
 
   const dotStyle = useAnimatedStyle(() => {
-    // Same point as indicatorDot. Inlined so the sweep runs on the UI thread
-    // without calling across files. Screen y grows downward: y <= cy.
     const theta = Math.PI * (1 - sweep.value);
     const x = cx + r * Math.cos(theta);
     const y = cy - r * Math.sin(theta);
@@ -85,40 +76,63 @@ export function MoodArc({
       {w > 0 ? (
         <View style={{ height, width: w }} accessibilityRole="image" accessibilityLabel={`${label}. ${caption}`}>
           <Svg width={w} height={height}>
-            <Path d={arc(cx, cy, r, 0, 1)} stroke={track} strokeWidth={sw} fill="none" strokeLinecap="butt" />
-            {BANDS.map((band) => {
-              const t0 = band.t0 === 0 ? 0 : band.t0 + gap;
-              const t1 = band.t1 === 1 ? 1 : band.t1 - gap;
-              const active = known && label === band.label;
-              return (
-                <Path
-                  key={band.label}
-                  d={arc(cx, cy, r, t0, t1)}
-                  stroke={moodTint(band.label, colors, isDark)}
-                  strokeWidth={sw}
-                  fill="none"
-                  strokeLinecap="butt"
-                  opacity={active ? 1 : idle}
-                />
-              );
-            })}
+            <Defs>
+              <LinearGradient id={gid} x1="0%" y1="0%" x2="100%" y2="0%">
+                <Stop offset="0%" stopColor="#F43F5E" />
+                <Stop offset="28%" stopColor="#F59E0B" />
+                <Stop offset="52%" stopColor="#6366F1" />
+                <Stop offset="76%" stopColor="#14B8A6" />
+                <Stop offset="100%" stopColor="#10B981" />
+              </LinearGradient>
+            </Defs>
+            {ticks.map((tick, idx) => (
+              <Line
+                key={idx}
+                x1={tick.x1}
+                y1={tick.y1}
+                x2={tick.x2}
+                y2={tick.y2}
+                stroke={tick.major ? colors.dim : colors.borderStrong}
+                strokeWidth={tick.major ? 1.6 : 1}
+                strokeLinecap="round"
+              />
+            ))}
+            <Path d={arc(cx, cy, r, 0, 1)} stroke={colors.borderStrong} strokeWidth={sw} fill="none" strokeLinecap="round" />
+            <Path d={arc(cx, cy, r, 0, 1)} stroke={`url(#${gid})`} strokeWidth={sw} fill="none" strokeLinecap="round" opacity={0.95} />
           </Svg>
           {known ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                dotStyle,
-                {
-                  backgroundColor: tint,
-                  borderWidth: 2,
-                  borderColor: isDark ? "#000000" : "#FFFFFF",
-                },
-              ]}
-            />
+            <>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  dotStyle,
+                  {
+                    width: DOT + 12,
+                    height: DOT + 12,
+                    borderRadius: (DOT + 12) / 2,
+                    marginLeft: -6,
+                    marginTop: -6,
+                    backgroundColor: tint,
+                    opacity: 0.22,
+                  },
+                ]}
+              />
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  dotStyle,
+                  {
+                    backgroundColor: "#FFFFFF",
+                    borderWidth: 3.5,
+                    borderColor: tint,
+                  },
+                ]}
+              />
+            </>
           ) : null}
           <View
             pointerEvents="none"
-            style={{ position: "absolute", top: cy - r * 0.72, left: 28, right: 28, alignItems: "center" }}
+            style={{ position: "absolute", top: cy - r * 0.62, left: 28, right: 28, alignItems: "center" }}
           >
             <Text
               numberOfLines={1}
@@ -127,7 +141,7 @@ export function MoodArc({
             >
               {label}
             </Text>
-            <Text style={{ color: captionColor, fontSize: 12, fontWeight: "600", marginTop: 2, ...Type.numeric }}>
+            <Text style={{ color: captionColor, fontSize: 11, fontWeight: "700", marginTop: 2, letterSpacing: 0.4, ...Type.numeric }}>
               {caption}
             </Text>
           </View>

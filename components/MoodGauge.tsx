@@ -118,15 +118,16 @@ const READOUT_H = READOUT_TOP + NUM_LH + 1 + CAP_LH + 4;
 /** The vivid end of the green ramp, for Extreme Greed. The palette has one
  *  green, and two adjacent bands in the identical colour read as a bug. */
 function brightGreen(isDark: boolean): string {
-  return isDark ? "#4ADE80" : "#16A34A";
+  return isDark ? "#34D399" : "#047857";
 }
 
 /** Colour for a band or for the current label. Exported so the card's badge,
  *  needle and number cannot drift apart from the arc. */
 export function moodTint(label: string, c: ReturnType<typeof useColors>, isDark: boolean): string {
-  if (label === "Extreme Fear") return c.red;
-  if (label === "Fear") return c.amber;
-  if (label === "Greed") return c.green;
+  if (label === "Extreme Fear") return isDark ? "#FB7185" : "#BE123C";
+  if (label === "Fear") return isDark ? "#FBBF24" : "#B45309";
+  if (label === "Neutral") return isDark ? "#A5B4FC" : "#3730A3";
+  if (label === "Greed") return isDark ? "#2DD4BF" : "#0F766E";
   if (label === "Extreme Greed") return brightGreen(isDark);
   return c.dim;
 }

@@ -2,9 +2,7 @@ import React from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { PulseLabel } from "@/lib/today";
-import { Radius, Spacing, Type, deltaColor, useColors } from "@/lib/theme";
-
-// Three equal pills under the hero. Each one is a count and a door into a tab.
+import { Radius, Spacing, Type, deltaColor, elevation, useColors, useIsDark } from "@/lib/theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -16,11 +14,11 @@ function Pill({
 }: {
   icon: IconName;
   pulse: PulseLabel;
-  /** Signed figure, coloured up or down. Omit for a neutral count. */
   tone?: number | null;
   onPress: () => void;
 }) {
   const c = useColors();
+  const isDark = useIsDark();
   const valueColor = tone == null ? c.text : deltaColor(c, tone);
   return (
     <Pressable
@@ -39,8 +37,13 @@ function Pill({
           paddingHorizontal: 8,
           alignItems: "center",
           minHeight: 74,
+          ...elevation(isDark, 1),
         }}
       >
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", top: 0, left: 12, right: 12, height: 1, backgroundColor: c.specular }}
+        />
         <Ionicons name={icon} size={14} color={c.accent} />
         <Text
           numberOfLines={1}

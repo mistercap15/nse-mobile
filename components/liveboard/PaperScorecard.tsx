@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Badge, Card } from "@/components/ui";
+import { WinRateRing } from "@/components/visuals";
 import { paperProgress, paperR, paperWinRatePct, type PaperTestPayload } from "@/lib/papertest";
 import { pct } from "@/lib/format";
 import { Spacing, Type, useColors } from "@/lib/theme";
@@ -41,12 +42,20 @@ export function PaperScorecard({
           <Text style={{ color: c.text, fontSize: 14, fontWeight: "800", flex: 1 }}>Paper test</Text>
           <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700" }}>{open ? "Hide days" : "Days"}</Text>
         </View>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", marginTop: 8, ...Type.numeric }}>
-          {paperProgress(totals.fills, payload.target_trades)}
-        </Text>
-        {payload.rule_version ? (
-          <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: 2 }}>{payload.rule_version}</Text>
-        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10 }}>
+          <WinRateRing pct={rate} color={c.bullBright} size={52} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: "800", ...Type.numeric }}>
+              {paperProgress(totals.fills, payload.target_trades)}
+            </Text>
+            {payload.rule_version ? (
+              <Text style={{ color: c.dim, fontSize: 11, fontWeight: "700", marginTop: 2 }}>{payload.rule_version}</Text>
+            ) : null}
+            <Text style={{ color: c.soft, fontSize: 12, marginTop: 4, ...Type.numeric }}>
+              {totals.wins} wins · {totals.losses} losses · {paperR(totals.net_r)}
+            </Text>
+          </View>
+        </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 10 }}>
           <Stat label="Wins" value={String(totals.wins)} />
           <Stat label="Losses" value={String(totals.losses)} />

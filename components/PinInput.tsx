@@ -1,24 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, StyleSheet, TextInput, View } from "react-native";
-import { Radius, Spacing, useColors } from "@/lib/theme";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Haptics from "expo-haptics";
+import { Radius, Spacing, Type, useColors, useIsDark } from "@/lib/theme";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Six-box PIN entry. One real TextInput is stretched invisibly OVER the six
-// rendered boxes, so a tap anywhere on them lands on the input itself and the
-// OS opens the keyboard natively.
-//
-// The obvious alternative — a 1×1 hidden input plus a Pressable calling
-// focus() — cannot survive a dismissed keyboard: swiping down (iOS) or pressing
-// back (Android) hides the keyboard WITHOUT blurring the field, and focus() is
-// a no-op while RN believes the field is still focused, so the keyboard can
-// never be summoned back. Letting the touch reach the native view sidesteps
-// that entirely: tapping a focused input re-presents the IME by OS behaviour,
-// with no state for us to get wrong.
-// ─────────────────────────────────────────────────────────────────────────────
+// Six-digit PIN vault. Glowing dots show progress; the circular glass keypad
+// is the primary entry. A hidden TextInput stays mounted so a hardware
+// keyboard or paste still works, and so the OS number pad remains available.
 
 const LENGTH = 6;
-const BOX_W = 46;
-const BOX_H = 58;
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"] as const;
 
 export function PinInput({
   onComplete,
@@ -30,123 +20,130 @@ export function PinInput({
   error?: boolean;
 }) {
   const c = useColors();
+  const isDark = useIsDark();
   const [value, setValue] = useState("");
-  const [focused, setFocused] = useState(false);
   const inputRef = useRef<TextInput>(null);
 
-  // Clear the boxes when the attempt fails, so the next try starts fresh.
   useEffect(() => {
     if (error) setValue("");
   }, [error]);
 
-  // Keep our idea of focus honest when the keyboard is dismissed, so the caret
-  // ring doesn't imply the field is still taking input.
-  useEffect(() => {
-    const sub = Keyboard.addListener("keyboardDidHide", () => setFocused(false));
-    return () => sub.remove();
-  }, []);
-
-  // Open the keyboard on mount, once the screen has settled.
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 350);
-    return () => clearTimeout(t);
-  }, []);
-
-  const handleChange = (text: string) => {
+  const apply = (digits: string) => {
     if (disabled) return;
-    const digits = text.replace(/\D/g, "").slice(0, LENGTH);
-    setValue(digits);
-    if (digits.length === LENGTH) {
-      onComplete(digits);
+    const next = digits.replace(/\D/g, "").slice(0, LENGTH);
+    setValue(next);
+    if (next.length === LENGTH) onComplete(next);
+  };
+
+  const tap = (key: string) => {
+    if (disabled || !key) return;
+    void Haptics.selectionAsync().catch(() => {});
+    if (key === "⌫") {
+      apply(value.slice(0, -1));
+      return;
     }
+    apply(value + key);
   };
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.boxes}>
+      <View style={styles.dots}>
         {Array.from({ length: LENGTH }, (_, i) => {
           const filled = i < value.length;
-          const isNext = focused && i === value.length;
-
-          // The active box is marked by its BORDER only. It previously also got
-          // an accent fill, an accent caret and an accent glow — four cues at
-          // once, which made one box read as a solid blue tile next to five
-          // white ones. The border alone is enough to say "input lands here".
-          const border = error ? c.red : isNext ? c.accent : filled ? c.soft : c.border;
-
           return (
             <View
               key={i}
               style={[
-                styles.box,
+                styles.dot,
                 {
-                  backgroundColor: error ? c.redBg : c.card,
-                  borderColor: border,
-                  borderWidth: isNext ? 2 : 1.5,
-                  opacity: disabled ? 0.45 : 1,
+                  backgroundColor: error ? c.red : filled ? c.accent : c.surface,
+                  borderColor: error ? c.red : filled ? c.accent : c.borderStrong,
+                  shadowColor: filled ? c.accent : "transparent",
+                  shadowOpacity: filled ? 0.7 : 0,
+                  shadowRadius: filled ? 8 : 0,
+                  shadowOffset: { width: 0, height: 0 },
                 },
               ]}
-            >
-              {filled ? (
-                <View style={[styles.dot, { backgroundColor: error ? c.red : c.text }]} />
-              ) : (
-                // Same quiet dash whether or not this is the next box — the
-                // border already carries that information.
-                <View style={[styles.placeholder, { backgroundColor: c.border }]} />
-              )}
-            </View>
+            />
           );
         })}
       </View>
 
-      {/* Invisible but real, and on top: this is the tap target. */}
+      <View style={styles.pad}>
+        {KEYS.map((key, idx) => (
+          <Pressable
+            key={`${key}-${idx}`}
+            disabled={!key || disabled}
+            onPress={() => tap(key)}
+            accessibilityLabel={key === "⌫" ? "Delete" : key || undefined}
+            style={({ pressed }) => [
+              styles.key,
+              {
+                borderColor: key ? c.border : "transparent",
+                backgroundColor: key ? (pressed ? c.cardElevated : c.surface) : "transparent",
+                opacity: disabled ? 0.45 : 1,
+                transform: [{ scale: pressed && key ? 0.96 : 1 }],
+              },
+            ]}
+          >
+            <Text style={{ color: c.text, fontSize: 18, fontWeight: "700", ...Type.numeric }}>{key}</Text>
+          </Pressable>
+        ))}
+      </View>
+
       <TextInput
         ref={inputRef}
         value={value}
-        onChangeText={handleChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onChangeText={apply}
         keyboardType="number-pad"
-        // Deliberately NOT secureTextEntry. The field is invisible and the dots
-        // below are our own rendering, so it bought no masking — while making
-        // Android treat this as a password field, which is where the caret,
-        // selection highlight and autofill chrome came from.
         maxLength={LENGTH}
         editable={!disabled}
-        // These four are belt-and-braces; opacity:0 on the style is what
-        // actually hides the field. caretHidden and selectionColor were tried
-        // on their own and did NOT suppress the caret or the blue selection
-        // highlight on Samsung's IME.
         caretHidden
         selectionColor="transparent"
         underlineColorAndroid="transparent"
         importantForAutofill="no"
         autoComplete="off"
-        // Long-press would otherwise raise a paste/select menu over the boxes.
         contextMenuHidden
         accessibilityLabel="Enter your six digit PIN"
-        style={[StyleSheet.absoluteFill, styles.overlay]}
+        style={styles.overlay}
       />
+      <Pressable
+        onPress={() => {
+          Keyboard.dismiss();
+          inputRef.current?.focus();
+        }}
+        style={{ marginTop: Spacing.sm }}
+      >
+        <Text style={{ color: c.dim, fontSize: 11, textAlign: "center" }}>
+          {isDark ? "Glass vault · 6 digits" : "Porcelain vault · 6 digits"}
+        </Text>
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignSelf: "center", paddingVertical: Spacing.sm },
-  boxes: { flexDirection: "row", gap: 10, justifyContent: "center" },
-  box: {
-    width: BOX_W,
-    height: BOX_H,
-    borderRadius: Radius.md + 2,
+  wrap: { alignSelf: "center", paddingVertical: Spacing.sm, width: "100%", maxWidth: 280 },
+  dots: { flexDirection: "row", gap: 12, justifyContent: "center", marginBottom: Spacing.lg },
+  dot: {
+    width: 13,
+    height: 13,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
+  pad: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 10,
+  },
+  key: {
+    width: 64,
+    height: 52,
+    borderRadius: Radius.full,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  dot: { width: 11, height: 11, borderRadius: 6 },
-  placeholder: { width: 8, height: 2, borderRadius: 1, opacity: 0.7 },
-  // opacity:0, not just a transparent colour. A transparent *colour* only hides
-  // the glyphs — the caret, the selection highlight and the IME's composing
-  // background still paint, which is the blue slab that kept appearing over the
-  // first box. opacity:0 hides the view outright while it still receives
-  // touches, so tapping continues to open the keyboard natively.
-  overlay: { opacity: 0, fontSize: 1 },
+  overlay: { position: "absolute", width: 1, height: 1, opacity: 0 },
 });

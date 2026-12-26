@@ -70,7 +70,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.mark}>
-            <BullMark size={64} />
+            <BullMark size={56} />
           </View>
           <Text style={[styles.brand, { color: c.text }]}>
             {APP_TITLE}
@@ -101,7 +101,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }
             </View>
 
             <Text style={[styles.prompt, { color: locked ? c.red : c.soft }]}>
-              {locked ? `Locked — try again in ${lockedFor}s` : "Enter your 6-digit PIN"}
+              {locked ? `Locked — try again in ${lockedFor}s` : "Unlock BullDesk"}
             </Text>
 
             <PinInput

@@ -39,6 +39,7 @@ import {
 import { useMcxArm, useMcxKill, useMcxMode, useMcxStatus, useMcxTrades } from "@/lib/mcxApi";
 import { useMcxUpstoxConnect } from "@/lib/useMcxUpstoxConnect";
 import { DASH, num, rupees } from "@/lib/format";
+import { TriggerBar } from "@/components/visuals";
 import {
   Radius,
   Spacing,
@@ -49,6 +50,7 @@ import {
   useIsDark,
   type AppColors,
 } from "@/lib/theme";
+import { LinearGradient } from "expo-linear-gradient";
 
 const MODE_OPTIONS: { value: McxMode; label: string }[] = [
   { value: "OFF", label: "OFF" },
@@ -201,6 +203,15 @@ function IdeaCard({ idea }: { idea: McxIdea }) {
         <Level label="LTP" value={price(idea.ltp)} color={c.text} />
         <Level label="ATR 14" value={price(idea.atr14)} color={c.soft} />
       </View>
+      {idea.ltp != null && idea.trigger_price != null && idea.trigger_price !== 0 ? (
+        <View style={{ marginTop: Spacing.sm }}>
+          <TriggerBar
+            pct={Math.max(0, Math.min(100, (1 - Math.abs(idea.ltp - idea.trigger_price) / Math.max(Math.abs(idea.trigger_price), 1)) * 100))}
+            from={`LTP ${price(idea.ltp)}`}
+            to={`Trigger ${price(idea.trigger_price)}`}
+          />
+        </View>
+      ) : null}
 
       {pos ? (
         <View style={[styles.position, { borderTopColor: hairline(c, isDark), backgroundColor: c.surface }]}>
@@ -339,6 +350,7 @@ function StatusCard({
 
 export function AutoMcxScreen() {
   const c = useColors();
+  const isDark = useIsDark();
   const statusQuery = useMcxStatus(true);
   const tradesQuery = useMcxTrades(true);
   const modeMut = useMcxMode();
@@ -415,6 +427,41 @@ export function AutoMcxScreen() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.accent} />}
       >
         {!view.connected ? <WaitingBanner reason={view.waitingReason ?? "Waiting for Droplet connection"} /> : null}
+
+        <View style={{ marginBottom: Spacing.md, borderRadius: 18, overflow: "hidden" }}>
+          <LinearGradient
+            colors={
+              (view.summary.today_pnl ?? 0) >= 0
+                ? isDark
+                  ? ["rgba(16,185,129,0.18)", c.card]
+                  : ["#DCFCE7", "#FFFFFF"]
+                : isDark
+                  ? ["rgba(244,63,94,0.16)", c.card]
+                  : ["#FFE4E6", "#FFFFFF"]
+            }
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ padding: Spacing.md, borderWidth: 1, borderColor: c.bullBorder, borderRadius: 18 }}
+          >
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Label>T2-B1 paper P&L</Label>
+              <Badge text={view.mode === "PAPER" ? "PAPER MODE" : view.mode} color={view.mode === "LIVE" ? c.red : c.amber} small />
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8 }}>
+              <Text style={{ color: deltaColor(c, view.summary.today_pnl), fontSize: 26, fontWeight: "800", letterSpacing: -0.8, ...Type.numeric }}>
+                {view.summary.today_pnl == null ? DASH : rupees(view.summary.today_pnl)}
+              </Text>
+              <Badge
+                text={`${view.summary.wins}W · ${view.summary.losses}L${view.summary.win_rate == null ? "" : ` (${view.summary.win_rate.toFixed(0)}%)`}`}
+                color={c.bullBright}
+                small
+              />
+            </View>
+            <Text style={{ color: c.soft, fontSize: 10.5, marginTop: 8 }}>
+              Intraday only · BE @ 1.5R · Full exit 2.5R · Auto-flat 23:45 IST
+            </Text>
+          </LinearGradient>
+        </View>
 
         <StatusCard
           status={view}

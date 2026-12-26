@@ -20,27 +20,43 @@ const TABS: Record<string, TabMeta & { header: string }> = {
 
 const ORDER = ["index", "live", "setups", "season"] as const;
 
-function HeaderActions() {
+function HeaderIcon({
+  name,
+  label,
+  onPress,
+}: {
+  name: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+}) {
   const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityLabel={label}
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: c.border,
+        backgroundColor: c.surface,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Ionicons name={name} size={15} color={c.soft} />
+    </Pressable>
+  );
+}
+
+function HeaderActions() {
   const router = useRouter();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", marginRight: 8 }}>
-      <Pressable
-        onPress={() => router.push("/search" as never)}
-        hitSlop={10}
-        style={{ padding: 6 }}
-        accessibilityLabel="Search stocks"
-      >
-        <Ionicons name="search-outline" size={20} color={c.soft} />
-      </Pressable>
-      <Pressable
-        onPress={() => router.push("/settings" as never)}
-        hitSlop={10}
-        style={{ padding: 6 }}
-        accessibilityLabel="Settings"
-      >
-        <Ionicons name="settings-outline" size={20} color={c.soft} />
-      </Pressable>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 10 }}>
+      <HeaderIcon name="search-outline" label="Search stocks" onPress={() => router.push("/search" as never)} />
+      <HeaderIcon name="settings-outline" label="Settings" onPress={() => router.push("/settings" as never)} />
     </View>
   );
 }

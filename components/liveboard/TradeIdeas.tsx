@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Badge, Card } from "@/components/ui";
+import { RiskRewardBar } from "@/components/visuals";
 import { cachedSignals, useTradeIdeas } from "@/lib/board";
 import { num } from "@/lib/format";
 import {
@@ -47,6 +48,15 @@ function SignalCard({ signal, onOpen }: { signal: TradeSignal; onOpen: (symbol: 
           <Badge text={signalSideLabel(signal.side)} color={sideColor} small />
           <Badge text={signal.grade || "—"} color={c.accent} small />
           <Badge text={signalStatusLabel(signal.status)} color={statusColor(c, signal.status)} small />
+        </View>
+        <View style={{ marginTop: 10 }}>
+          <RiskRewardBar
+            sl={signal.stop}
+            entry={signal.entry}
+            t1={signal.target}
+            rr={Number.isFinite(signal.rr) ? `${signal.rr.toFixed(2)}R` : null}
+            side={long ? "LONG" : "SHORT"}
+          />
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 }}>
           <Level label="Entry" value={num(signal.entry, 2)} />
