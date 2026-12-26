@@ -234,7 +234,7 @@ export function LiveBoardScreen() {
         onPress={() => router.push("/mcx" as never)}
         style={({ pressed }) => [
           styles.mcxLink,
-          { borderColor: c.border, backgroundColor: c.card, opacity: pressed ? 0.8 : 1 },
+          { opacity: pressed ? 0.8 : 1 },
         ]}
       >
         <Ionicons name="diamond-outline" size={16} color={c.amber} />
@@ -258,11 +258,12 @@ export function LiveBoardScreen() {
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", borderBottomWidth: 1, paddingBottom: 10 },
   mcxLink: {
-    marginTop: Spacing.sm,
-    paddingVertical: 10,
+    marginTop: Spacing.md,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 12,
   },
   chip: { flex: 1, paddingVertical: 4, paddingHorizontal: 10 },
   count: {

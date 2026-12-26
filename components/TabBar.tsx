@@ -3,8 +3,6 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
-import * as Haptics from "expo-haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -113,7 +111,6 @@ export function TabBar({
 
   const selectTab = useCallback((target: number) => {
     if (target === indexRef.current) return;
-    void Haptics.selectionAsync().catch(() => {});
     const { navigation: nav, routes } = navRef.current;
     const route = routes[target];
     if (!route) return;
@@ -269,7 +266,7 @@ export function TabBar({
 
   const pillStyle = useAnimatedStyle(() => {
     const { slot } = metrics(rowWidth.value, countSV.value);
-    const mark = 26;
+    const mark = 20;
     const x = ROW_PAD + progress.value * slot + (slot - mark) / 2;
     return {
       width: mark,
@@ -293,6 +290,7 @@ export function TabBar({
       ? "default"
       : "systemUltraThinMaterialLight";
   const wash = c.dockBg;
+  const border = c.borderStrong;
 
   return (
     <View
@@ -301,15 +299,15 @@ export function TabBar({
         {
           paddingBottom: insets.bottom,
           backgroundColor: c.bg,
-          shadowOpacity: isDark ? 0.45 : 0.12,
-          elevation: 16,
+          shadowOpacity: isDark ? 0.28 : 0.08,
+          elevation: 8,
         },
       ]}
     >
       <GestureDetector gesture={gesture}>
         <Animated.View
           onLayout={(e) => onLayout(e.nativeEvent.layout.width)}
-          style={[styles.clip, { height: BAR_HEIGHT }]}
+          style={[styles.clip, { borderTopColor: border, height: BAR_HEIGHT }]}
           accessibilityRole="tablist"
         >
           <BlurView
@@ -320,12 +318,6 @@ export function TabBar({
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]} />
-          <LinearGradient
-            pointerEvents="none"
-            colors={[c.specular, "transparent"]}
-            style={{ position: "absolute", top: 0, left: 0, right: 0, height: 10 }}
-          />
-
           <Animated.View
             pointerEvents="none"
             style={[styles.indicator, { backgroundColor: c.accent }, pillStyle]}
@@ -345,7 +337,6 @@ export function TabBar({
                   selected={selected}
                   color={selected ? c.accent : c.dim}
                   labelColor={selected ? c.text : c.dim}
-                  backdrop={selected ? c.brandSoft : "transparent"}
                   progress={progress}
                   onActivate={activate}
                 />
@@ -398,7 +389,6 @@ function TabSlot({
   selected,
   color,
   labelColor,
-  backdrop,
   progress,
   onActivate,
 }: {
@@ -408,7 +398,6 @@ function TabSlot({
   selected: boolean;
   color: string;
   labelColor: string;
-  backdrop: string;
   progress: SharedValue<number>;
   onActivate: (index: number) => void;
 }) {
@@ -429,9 +418,7 @@ function TabSlot({
       onAccessibilityTap={() => onActivate(index)}
     >
       <Animated.View style={[styles.itemInner, anim]}>
-        <View style={[styles.iconWell, { backgroundColor: backdrop }]}>
-          <TabGlyph route={route} color={color} />
-        </View>
+        <TabGlyph route={route} color={color} />
         <Text
           numberOfLines={1}
           style={[styles.label, { color: labelColor, fontWeight: selected ? "800" : "600" }]}
@@ -454,20 +441,15 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
   },
   clip: {
+    borderTopWidth: 1,
     overflow: "hidden",
-  },
-  iconWell: {
-    width: 34,
-    height: 28,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
   },
   indicator: {
     position: "absolute",
     top: 0,
     height: 2.5,
-    width: 26,
+    width: 20,
+    borderRadius: 2,
     left: 0,
   },
   row: {

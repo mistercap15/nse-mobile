@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Radius, Spacing, Type, useColors } from "@/lib/theme";
 
 // Six-digit PIN vault. Glowing dots show progress; the circular glass keypad
@@ -36,7 +35,6 @@ export function PinInput({
 
   const tap = (key: string) => {
     if (disabled || !key) return;
-    void Haptics.selectionAsync().catch(() => {});
     if (key === "⌫") {
       apply(value.slice(0, -1));
       return;
