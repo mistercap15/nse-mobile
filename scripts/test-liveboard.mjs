@@ -150,6 +150,37 @@ ok(
     "181 scanned · 24 shortlist · 12 bull · 8 bear",
 );
 ok("picks and rows open the same detail route", geo.boardSymbolHref("BANKBARODA") === "/board/BANKBARODA" && geo.boardSymbolHref("m&m") === "/board/M%26M");
+const bias = await load("lib/bias.ts");
+ok("bull and bear lists are the ranked board rows", bias.biasRows(board, "bull")[0].symbol === "BANKBARODA" && bias.biasRows(board, "bear")[0].symbol === "KAYNES" && bias.biasRows(board, "bull").length === board.counts.bullish && bias.biasRows(board, "bear").length === board.counts.bearish);
+ok("bias side parsing defaults to bull", bias.parseBiasSide(undefined) === "bull" && bias.parseBiasSide("bear") === "bear" && bias.parseBiasSide(["bearish"]) === "bear");
+ok("bias href opens the dedicated screen", bias.biasHref("bull") === "/board/bias?side=bull" && bias.biasHref("bear") === "/board/bias?side=bear");
+ok("bias tabs name the live counts", bias.biasTabLabel("bull", 17) === "Bull (17)" && bias.biasTabLabel("bear", 20) === "Bear (20)");
+ok("bias filter matches symbol, sector, and oi tag", bias.filterBiasRows(board.bullish, "bank").map((r) => r.symbol).includes("BANKBARODA") && bias.filterBiasRows(board.bearish, "kaynes")[0].symbol === "KAYNES" && bias.filterBiasRows(board.bullish, "xyzzy").length === 0);
+ok("shortlist names are the bull and bear rows", board.bullish.length + board.bearish.length === board.counts.bullish + board.counts.bearish);
+const biasScreen = readFileSync(join(root, "components/liveboard/BiasScreen.tsx"), "utf8");
+const biasRoute = readFileSync(join(root, "app/board/bias.tsx"), "utf8");
+const layout = readFileSync(join(root, "app/_layout.tsx"), "utf8");
+const funnelStrip = readFileSync(join(root, "components/liveboard/FlowFunnel.tsx"), "utf8");
+ok(
+  "bull and bear cells open the dedicated list",
+  boardScreen.includes('biasHref("bull")') &&
+    boardScreen.includes('biasHref("bear")') &&
+    boardScreen.includes("onBull=") &&
+    boardScreen.includes("onBear=") &&
+    funnelStrip.includes("onBull") &&
+    funnelStrip.includes("chevron-forward") &&
+    funnelStrip.includes("Open bull stocks"),
+);
+ok(
+  "the bias screen pages bull and bear from the board payload",
+  biasScreen.includes("UnderlineTabBar") &&
+    biasScreen.includes("SwipePager") &&
+    biasScreen.includes("biasRows") &&
+    biasScreen.includes("boardSymbolHref") &&
+    biasRoute.includes("BiasScreen") &&
+    layout.includes("board/bias") &&
+    !biasScreen.includes("expo-haptics"),
+);
 ok("loader stays down once a board is cached", geo.shouldShowBoardLoader(true, true) === false && geo.shouldShowBoardLoader(true, false) === false && geo.shouldShowBoardLoader(false, true) === true);
 const screen = readFileSync(join(root, "components/liveboard/LiveBoardScreen.tsx"), "utf8");
 const chartModal = readFileSync(join(root, "components/liveboard/SymbolChartModal.tsx"), "utf8");
