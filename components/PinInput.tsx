@@ -1,22 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Radius, Spacing, Type, useColors } from "@/lib/theme";
 
 // Six-digit PIN vault. Glowing dots show progress; the circular glass keypad
-// is the primary entry. A hidden TextInput stays mounted so a hardware
-// keyboard or paste still works, and so the OS number pad remains available.
+// is the primary entry. A hidden TextInput keeps hardware-keyboard entry
+// available without opening a second software keyboard or resizing the gate.
 
 const LENGTH = 6;
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"] as const;
+const KEY_ROWS = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]] as const;
 
 export function PinInput({
   onComplete,
   disabled,
   error,
+  compact = false,
 }: {
   onComplete: (pin: string) => void;
   disabled?: boolean;
   error?: boolean;
+  compact?: boolean;
 }) {
   const c = useColors();
   const [value, setValue] = useState("");
@@ -43,8 +45,8 @@ export function PinInput({
   };
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.dots}>
+    <View style={[styles.wrap, compact && styles.wrapCompact]}>
+      <View style={[styles.dots, compact && styles.dotsCompact]}>
         {Array.from({ length: LENGTH }, (_, i) => {
           const filled = i < value.length;
           return (
@@ -66,25 +68,30 @@ export function PinInput({
         })}
       </View>
 
-      <View style={styles.pad}>
-        {KEYS.map((key, idx) => (
-          <Pressable
-            key={`${key}-${idx}`}
-            disabled={!key || disabled}
-            onPress={() => tap(key)}
-            accessibilityLabel={key === "⌫" ? "Delete" : key || undefined}
-            style={({ pressed }) => [
-              styles.key,
-              {
-                borderColor: key ? c.border : "transparent",
-                backgroundColor: key ? (pressed ? c.surface : "transparent") : "transparent",
-                opacity: disabled ? 0.45 : 1,
-                transform: [{ scale: pressed && key ? 0.96 : 1 }],
-              },
-            ]}
-          >
-            <Text style={{ color: c.text, fontSize: 18, fontWeight: "700", ...Type.numeric }}>{key}</Text>
-          </Pressable>
+      <View style={[styles.pad, compact && styles.padCompact]}>
+        {KEY_ROWS.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.keyRow}>
+            {row.map((key, idx) => (
+              <Pressable
+                key={`${key}-${idx}`}
+                disabled={!key || disabled}
+                onPress={() => tap(key)}
+                accessibilityLabel={key === "⌫" ? "Delete" : key || undefined}
+                style={({ pressed }) => [
+                  styles.key,
+                  compact && styles.keyCompact,
+                  {
+                    borderColor: key ? c.border : "transparent",
+                    backgroundColor: key ? (pressed ? c.surface : "transparent") : "transparent",
+                    opacity: disabled ? 0.45 : 1,
+                    transform: [{ scale: pressed && key ? 0.96 : 1 }],
+                  },
+                ]}
+              >
+                <Text style={{ color: c.text, fontSize: 18, fontWeight: "700", ...Type.numeric }}>{key}</Text>
+              </Pressable>
+            ))}
+          </View>
         ))}
       </View>
 
@@ -93,6 +100,7 @@ export function PinInput({
         value={value}
         onChangeText={apply}
         keyboardType="number-pad"
+        showSoftInputOnFocus={false}
         maxLength={LENGTH}
         editable={!disabled}
         caretHidden
@@ -105,11 +113,9 @@ export function PinInput({
         style={styles.overlay}
       />
       <Pressable
-        onPress={() => {
-          Keyboard.dismiss();
-          inputRef.current?.focus();
-        }}
-        style={{ marginTop: Spacing.sm }}
+        onPress={() => inputRef.current?.focus()}
+        accessibilityLabel="Focus PIN input for hardware keyboard"
+        style={{ marginTop: compact ? Spacing.xs : Spacing.sm }}
       >
         <Text style={{ color: c.dim, fontSize: 11, textAlign: "center" }}>6-digit vault</Text>
       </Pressable>
@@ -119,19 +125,18 @@ export function PinInput({
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "center", paddingVertical: Spacing.sm, width: "100%", maxWidth: 280 },
-  dots: { flexDirection: "row", gap: 12, justifyContent: "center", marginBottom: Spacing.lg },
+  wrapCompact: { paddingVertical: Spacing.xs },
+  dots: { flexDirection: "row", gap: 12, justifyContent: "center", marginBottom: Spacing.md },
+  dotsCompact: { marginBottom: Spacing.sm },
   dot: {
     width: 13,
     height: 13,
     borderRadius: 999,
     borderWidth: 1.5,
   },
-  pad: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 10,
-  },
+  pad: { gap: 8 },
+  padCompact: { gap: 6 },
+  keyRow: { flexDirection: "row", justifyContent: "center", gap: 10 },
   key: {
     width: 64,
     height: 52,
@@ -140,5 +145,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  keyCompact: { width: 60, height: 46 },
   overlay: { position: "absolute", width: 1, height: 1, opacity: 0 },
 });

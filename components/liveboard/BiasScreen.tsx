@@ -110,6 +110,8 @@ function BiasList({
   const visible = filterBiasRows(rows, query);
   return (
     <ScrollView
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       style={{ flex: 1 }}
       nestedScrollEnabled
       keyboardShouldPersistTaps="handled"

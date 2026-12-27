@@ -52,6 +52,8 @@ export default function SeasonScreen() {
           pages={[
             <SafeAreaView key="playbook" edges={["bottom"]} style={{ flex: 1 }}>
               <ScrollView
+                showsVerticalScrollIndicator={false}
+                showsHorizontalScrollIndicator={false}
                 style={{ flex: 1 }}
                 nestedScrollEnabled
                 contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}

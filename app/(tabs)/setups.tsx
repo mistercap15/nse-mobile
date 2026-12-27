@@ -37,6 +37,8 @@ function PageScroll({
   const c = useColors();
   return (
     <ScrollView
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       style={{ flex: 1 }}
       nestedScrollEnabled
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}

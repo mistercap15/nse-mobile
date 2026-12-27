@@ -1,6 +1,6 @@
 # BullDesk Android MCX push alerts
 
-This change only adds client-side push registration, navigation and a Test Push button. All requests use the existing authenticated Vercel proxy; no trading mode, orders, backend deployment or Grok Bot settings change.
+BullDesk registers for MCX notifications and handles notification navigation. The temporary in-app Test Push control was removed after device verification. All requests use the existing authenticated Vercel proxy; no trading mode, orders, backend deployment or Grok Bot settings change.
 
 ## One-time Firebase and EAS setup
 
@@ -23,8 +23,8 @@ The current app uses the `preview` channel and app-version runtime policy. Nativ
 ## Physical device acceptance checks
 
 - Open BullDesk, unlock with the PIN, allow Android notifications. Registration posts the Expo token to `/api/mcx/push-token` using the existing session bearer. A cached session from a prior unlock also registers.
-- Go to Auto MCX → **MCX alerts → Test Push**. It retries registration, then requests `/api/mcx/push-test`, which broadcasts to all registered devices. A successful HTTP response is not proof of OS delivery.
+- For future delivery diagnostics, the authenticated server POST `/api/mcx/push-test` remains available and broadcasts to registered devices. A successful HTTP response is not proof of OS delivery. There is no test control in the production app.
 - Verify foreground sound and banner, then background and lock-screen delivery using a separate test from the server. Android notification settings/DND may override sound or visibility. Do not force-stop the app when testing ordinary background delivery.
 - Tap a notification (including when the app was closed normally). If PIN unlock is required, unlock first; the pending tap should open `/mcx` after its navigator mounts. It should not re-open on subsequent launches. Other notification routes are ignored.
-- Deny notification permission and press Test Push: the screen should show a clear error without crashing. Enable notification access in Android Settings and retry. The control is hidden on web, iOS, Android Expo Go and emulators.
+- Deny notification permission: the app should still unlock normally without crashing. Enable notification access in Android Settings, then relaunch BullDesk to retry automatic registration.
 - Only after verifying all of those, consider muting duplicate Grok Bot alerts if desired. No changes to Grok Bot are part of this release.

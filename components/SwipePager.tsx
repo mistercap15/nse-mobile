@@ -77,6 +77,7 @@ export function SwipePager({
     >
       {size.width > 0 ? (
         <ScrollView
+          showsVerticalScrollIndicator={false}
           ref={scrollRef}
           horizontal
           pagingEnabled

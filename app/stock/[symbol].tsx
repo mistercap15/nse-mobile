@@ -22,6 +22,8 @@ export default function StockDetailScreen() {
     <>
       <Stack.Screen options={{ title: sym || "Stock" }} />
       <ScrollView
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
         style={{ backgroundColor: c.bg }}
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
       >

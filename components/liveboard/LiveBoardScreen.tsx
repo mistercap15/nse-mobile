@@ -192,6 +192,8 @@ export function LiveBoardScreen() {
   const segmentIndex = SEGMENTS.findIndex((item) => item.value === segment);
   const page = (body: React.ReactNode) => (
     <ScrollView
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       style={{ flex: 1 }}
       nestedScrollEnabled
       contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: TAB_BAR_CLEARANCE }}

@@ -432,6 +432,7 @@ export function FadingScrollRow({
   return (
     <View>
       <ScrollView
+        showsVerticalScrollIndicator={false}
         ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}

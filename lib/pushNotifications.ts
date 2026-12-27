@@ -39,7 +39,7 @@ if (supportsMcxPush) void getNotifications().catch(() => {});
 
 let registration: { session: string; promise: Promise<void> } | undefined;
 
-/** Called once the PIN gate opens, and retried explicitly by Test Push. */
+/** Called when the PIN gate opens (including a saved session on launch). */
 export function registerMcxPushNotifications(): Promise<void> {
   if (!supportsMcxPush) return Promise.reject(new Error("Push alerts require the installed Android APK on a physical device."));
   const session = peekSession();

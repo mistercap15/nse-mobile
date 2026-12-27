@@ -136,6 +136,8 @@ export default function SectorRotationScreen({ embedded = false }: { embedded?: 
 
   return (
     <ScrollView
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       style={{ flex: 1, backgroundColor: c.bg }}
       nestedScrollEnabled
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE + insets.bottom : Spacing.xxl }}

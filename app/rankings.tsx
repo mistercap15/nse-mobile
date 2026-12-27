@@ -63,6 +63,8 @@ export default function RankingsScreen({ embedded = false }: { embedded?: boolea
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
         style={{ flex: 1 }}
         nestedScrollEnabled
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: embedded ? TAB_BAR_CLEARANCE : Spacing.xxl }}

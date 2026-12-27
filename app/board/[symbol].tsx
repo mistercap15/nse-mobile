@@ -20,6 +20,8 @@ export default function BoardSymbolScreen() {
     <>
       <Stack.Screen options={{ title: sym || "Live Board" }} />
       <ScrollView
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
         style={{ backgroundColor: c.bg }}
         contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}
       >

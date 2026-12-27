@@ -13,6 +13,8 @@ export default function SearchScreen() {
 
   return (
     <ScrollView
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       style={{ flex: 1, backgroundColor: c.bg }}
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: insets.bottom + Spacing.xl }}
       keyboardShouldPersistTaps="handled"

@@ -230,7 +230,7 @@ export function PatternChartModal({
     <Modal visible={open} animationType="slide" onRequestClose={onClose} presentationStyle="fullScreen">
       <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
         {hit ? (
-          <ScrollView contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}>
+          <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xxl }}>
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: Spacing.sm }}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: c.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.3 }}>

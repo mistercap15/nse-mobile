@@ -52,7 +52,7 @@ export function SeasonalityHeatmap({
   }
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+    <ScrollView showsVerticalScrollIndicator={false} horizontal showsHorizontalScrollIndicator={false}>
       <View>
         {/* Month header */}
         <View style={styles.row}>
