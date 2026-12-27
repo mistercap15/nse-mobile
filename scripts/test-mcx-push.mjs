@@ -172,4 +172,42 @@ await test("root waits for PIN gate and actual MCX stack; preview runtime is new
   assert.equal(expo.version, "1.1.0");
   assert.equal(expo.runtimeVersion.policy, "appVersion");
 });
+await test("brief notification taps route only validated report IDs and deduplicate", async () => {
+  const h = harness();
+  const brief = (id, reportId, screen = "/market-briefs", action = defaultAction) => ({
+    actionIdentifier: action, notification: { request: { identifier:id, content: { data:{screen,reportId} } } },
+  });
+  h.setLast(brief("cold-brief","2026-12-28:pre-market"));
+  const taps=[];
+  const remove=h.api.subscribeToBriefTaps(tap=>taps.push(tap)); await tick();
+  h.emit(brief("cold-brief","2026-12-28:pre-market"));
+  h.emit(brief("invalid","../../settings"));
+  h.emit(brief("wrong-kind","2026-12-28:journal"));
+  h.emit(brief("wrong-screen","2026-12-28:pre-market","/mcx"));
+  h.emit(brief("custom","2026-12-28:pre-market","/market-briefs","custom"));
+  h.emit(brief("live-brief","2026-12-28:mcx-morning"));
+  assert.deepEqual(taps,[{id:"cold-brief",reportId:"2026-12-28:pre-market"},{id:"live-brief",reportId:"2026-12-28:mcx-morning"}]);
+  await h.api.clearBriefTap("live-brief");
+  assert.ok(!h.calls.some(([name])=>name==="clear"));
+  await h.api.clearBriefTap("cold-brief");
+  assert.deepEqual(h.calls.at(-1),["clear"]);
+  remove();assert.equal(h.listening(),false);
+});
+await test("new brief tap wins over late cold-start lookup", async () => {
+  const h=harness();let resolve;
+  const brief=(id)=>({actionIdentifier:defaultAction,notification:{request:{identifier:id,content:{data:{screen:"/market-briefs",reportId:"2026-12-28:pre-market"}}}}});
+  h.setLastPromise(new Promise(r=>{resolve=r}));
+  const taps=[];
+  const remove=h.api.subscribeToBriefTaps(t=>taps.push(t.id));
+  await tick();h.emit(brief("new"));resolve(brief("old"));await tick();
+  assert.deepEqual(taps,["new"]);remove();
+});
+await test("brief cold launch waits behind PIN and clears after navigating", async () => {
+  const layout=readFileSync(join(root,"app/_layout.tsx"),"utf8");
+  assert.match(layout,/if\(!ready\|\|!authed\|\|!pendingBriefTap\)return/);
+  assert.match(layout,/!peekSession\(\)\|\|!navigationRef\.isReady\(\)/);
+  assert.match(layout,/routeNames\?\.includes\("market-briefs\/\[id\]"\)/);
+  assert.match(layout,/pathname:"\/market-briefs\/\[id\]",params:\{id:pendingBriefTap\.reportId\}/);
+  assert.ok(layout.indexOf('pathname:"/market-briefs/[id]"')<layout.indexOf("clearBriefTap(pendingBriefTap.id)"));
+});
 console.log(`\n${passed} push tests passed`);
