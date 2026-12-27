@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const transpile = (path) => ts.transpileModule(readFileSync(join(root, path), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true },
 }).outputText;
 function load(path, mocks) {
   const module = { exports: {} };
@@ -303,5 +303,59 @@ await test("root unlock and foreground automatically register Briefs with bounde
   assert.match(layout,/await autoRegisterBriefDevice\(\)/);
   assert.match(layout,/AppState\.addEventListener\("change"/);
   assert.match(layout,/run\(false, false\)/);
+});
+await test("Market Briefs uses actual adjacent pages with synchronized swipe and tap", async () => {
+  let filter="all", refreshes=0; const navigation=[];
+  const React={
+    createElement:(type,props,...children)=>({type,props:props??{},children:children.flat(Infinity)}),
+    useState:()=>[filter,value=>{filter=value;}],useMemo:work=>work(),
+    useCallback:fn=>fn,useEffect:()=>{},useRef:value=>({current:value}),
+  };
+  const fixtures=["pre-market","focus-sector","mcx-morning","smart-money","weekly"].map(kind=>({
+    id:"2026-12-28:"+kind,kind,title:kind,body:"Brief",scheduledFor:"2026-12-28T03:00:00Z",
+  }));
+  const mocks={
+    react:React,
+    "react-native":{ActivityIndicator:"ActivityIndicator",AppState:{},Pressable:"Pressable",SectionList:"SectionList",Switch:"Switch",Text:"Text",View:"View"},
+    "expo-router":{useFocusEffect:()=>{},useRouter:()=>({push:route=>navigation.push(route)})},
+    "@tanstack/react-query":{useQuery:()=>({data:fixtures,isPending:false,isError:false,isRefetching:false,refetch:()=>{refreshes++;return Promise.resolve();}})},
+    "@expo/vector-icons/Ionicons":"Ionicons",
+    "@/components/ui":{EmptyState:"EmptyState",ErrorState:"ErrorState",Label:"Label",Loading:"Loading",UnderlineTabBar:"UnderlineTabBar"},
+    "@/components/SwipePager":{SwipePager:"SwipePager"},
+    "@/lib/theme":{useColors:()=>({}),Spacing:{},Type:{numeric:{}}},
+    "@/lib/marketBriefApi":{fetchBriefs:()=>{}},
+    "@/lib/pushNotifications":{supportsMcxPush:false},
+  };
+  const {default:MarketBriefs}=load("app/market-briefs/index.tsx",mocks);
+  function find(node,type){
+    if(!node||typeof node!=="object")return;
+    if(node.type===type)return node;
+    for(const child of node.children??[]){const found=find(child,type);if(found)return found;}
+  }
+  const render=()=>{const tree=MarketBriefs();return {tabs:find(tree,"UnderlineTabBar"),pager:find(tree,"SwipePager")};};
+  let {tabs,pager}=render();
+  assert.equal(tabs.props.value,"all");assert.equal(pager.props.index,0);assert.equal(pager.props.count,5);
+  assert.deepEqual(tabs.props.options.map(x=>x.value),["all","nse","mcx","flows","outlook"]);
+  const pages=pager.props.pages.map(page=>page.type(page.props));
+  assert.deepEqual(pages.map(page=>page.props.sections.flatMap(section=>section.data).map(item=>item.kind)),[
+    ["pre-market","focus-sector","mcx-morning","smart-money","weekly"],
+    ["pre-market","focus-sector"],["mcx-morning"],["smart-money"],["weekly"],
+  ]);
+  for(const page of pages){
+    assert.equal(page.type,"SectionList");assert.equal(page.props.nestedScrollEnabled,true);
+    assert.equal(page.props.showsVerticalScrollIndicator,false);assert.equal(page.props.showsHorizontalScrollIndicator,false);
+  }
+  pager.props.onIndex(2);
+  ({tabs,pager}=render());assert.equal(tabs.props.value,"mcx");assert.equal(pager.props.index,2);
+  tabs.props.onChange("outlook");
+  ({tabs,pager}=render());assert.equal(pager.props.index,4);assert.equal(tabs.props.value,"outlook");
+  pager.props.onIndex(5);pager.props.onIndex(-1);
+  ({tabs,pager}=render());assert.equal(pager.props.index,4);
+  pages[2].props.onRefresh();assert.equal(refreshes,1);
+  const row=pages[2].props.renderItem({item:fixtures[2]});row.props.onOpen();
+  assert.deepEqual(navigation,[{pathname:"/market-briefs/[id]",params:{id:"2026-12-28:mcx-morning"}}]);
+  const nativePager=readFileSync(join(root,"components/SwipePager.tsx"),"utf8");
+  assert.match(nativePager,/pagingEnabled/);assert.match(nativePager,/nestedScrollEnabled/);assert.match(nativePager,/directionalLockEnabled/);
+  assert.match(nativePager,/Math\.max\(0, Math\.min\(count - 1,/);
 });
 console.log(`\n${passed} push tests passed`);
