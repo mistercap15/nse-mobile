@@ -9,6 +9,7 @@ import {
   View,
   ViewStyle,
 } from "react-native";
+import { HorizontalScrollView } from "@/components/HorizontalScrollView";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -431,11 +432,8 @@ export function FadingScrollRow({
 
   return (
     <View>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
+      <HorizontalScrollView
         ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={(e) => {
           metrics.current.x = e.nativeEvent.contentOffset.x;
@@ -453,7 +451,7 @@ export function FadingScrollRow({
         }}
       >
         {children}
-      </ScrollView>
+      </HorizontalScrollView>
       {edges.left && height > 0 ? (
         <View pointerEvents="none" style={[styles.edgeFade, { left: 0, height }]}>
           <LinearGradient colors={[solid, clear]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ScrollView,
   View,
@@ -6,6 +6,8 @@ import {
   type NativeSyntheticEvent,
   type ViewStyle,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { SwipePagerGestureContext } from "@/components/HorizontalScrollView";
 import { useReducedMotion } from "@/lib/theme";
 
 // Native horizontal paging. Each page sits beside the next at the measured
@@ -26,6 +28,7 @@ export function SwipePager({
 }) {
   const reduced = useReducedMotion();
   const scrollRef = useRef<ScrollView>(null);
+  const pagerGesture = useMemo(() => Gesture.Native(), []);
   const widthRef = useRef(0);
   const indexRef = useRef(index);
   const prevIndex = useRef(index);
@@ -76,37 +79,41 @@ export function SwipePager({
       }}
     >
       {size.width > 0 ? (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          nestedScrollEnabled
-          directionalLockEnabled
-          bounces={false}
-          overScrollMode="never"
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          scrollEventThrottle={16}
-          onScrollBeginDrag={() => {
-            dragging.current = true;
-          }}
-          onMomentumScrollEnd={onScrollEnd}
-          onScrollEndDrag={(event) => {
-            const velocity = event.nativeEvent.velocity?.x ?? 0;
-            if (Math.abs(velocity) < 0.05) onScrollEnd(event);
-          }}
-        >
-          {pages.slice(0, count).map((page, pageIndex) => (
-            <View
-              key={pageIndex}
-              collapsable={false}
-              style={{ width: size.width, height: size.height }}
+        <SwipePagerGestureContext.Provider value={pagerGesture}>
+          <GestureDetector gesture={pagerGesture}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              ref={scrollRef}
+              horizontal
+              pagingEnabled
+              nestedScrollEnabled
+              directionalLockEnabled
+              bounces={false}
+              overScrollMode="never"
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              scrollEventThrottle={16}
+              onScrollBeginDrag={() => {
+                dragging.current = true;
+              }}
+              onMomentumScrollEnd={onScrollEnd}
+              onScrollEndDrag={(event) => {
+                const velocity = event.nativeEvent.velocity?.x ?? 0;
+                if (Math.abs(velocity) < 0.05) onScrollEnd(event);
+              }}
             >
-              {page}
-            </View>
-          ))}
-        </ScrollView>
+              {pages.slice(0, count).map((page, pageIndex) => (
+                <View
+                  key={pageIndex}
+                  collapsable={false}
+                  style={{ width: size.width, height: size.height }}
+                >
+                  {page}
+                </View>
+              ))}
+            </ScrollView>
+          </GestureDetector>
+        </SwipePagerGestureContext.Provider>
       ) : null}
     </View>
   );

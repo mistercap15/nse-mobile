@@ -1,5 +1,6 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { HorizontalScrollView } from "@/components/HorizontalScrollView";
 import { Radius, useColors, type AppColors } from "@/lib/theme";
 import { MONTHS } from "@/lib/format";
 
@@ -52,7 +53,7 @@ export function SeasonalityHeatmap({
   }
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} horizontal showsHorizontalScrollIndicator={false}>
+    <HorizontalScrollView>
       <View>
         {/* Month header */}
         <View style={styles.row}>
@@ -108,7 +109,7 @@ export function SeasonalityHeatmap({
           </View>
         ))}
       </View>
-    </ScrollView>
+    </HorizontalScrollView>
   );
 }
 
