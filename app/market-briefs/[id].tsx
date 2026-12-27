@@ -13,7 +13,7 @@ export default function BriefDetail(){
  {query.isError&&<Text style={{color:c.amber}}>Unable to load briefing. Pull to retry.</Text>}
  {item&&<><Text style={{color:c.accent,fontSize:12,fontWeight:"800",textTransform:"uppercase"}}>{item.kind.replace(/-/g," ")}</Text><Text style={{color:c.text,fontSize:26,fontWeight:"800"}}>{item.title}</Text>
  <Text style={{color:c.soft,fontSize:13}}>Data as of {new Date(item.asOf).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</Text>
- <View style={{backgroundColor:c.card,borderWidth:1,borderColor:c.border,borderRadius:18,padding:16,gap:12}}>{item.body.split("\n").filter(Boolean).map((line,i)=><Text selectable key={i} style={{color:c.text,fontSize:15,lineHeight:23,fontWeight:line.startsWith("**")?"700":"400"}}>{line.replace(/\*\*/g,"")}</Text>)}</View>
+ <View style={{backgroundColor:c.card,borderWidth:1,borderColor:c.border,borderRadius:18,padding:16,gap:12}}>{item.body.split("\n").filter(Boolean).map((line,i)=><Text selectable key={i} style={{color:c.text,fontSize:15,lineHeight:23,fontWeight:line.startsWith("**")?"700":"400",fontStyle:line==="_Analysis, not advice._"?"italic":"normal"}}>{line==="_Analysis, not advice._"?"Analysis, not advice.":line.replace(/\*\*/g,"")}</Text>)}</View>
  <Text style={{color:c.text,fontSize:16,fontWeight:"700"}}>Sources</Text>{item.sources.map((s,i)=><Pressable key={i} accessibilityRole="link" onPress={()=>{if(s.url.startsWith("https://"))void Linking.openURL(s.url).catch(()=>{})}} style={{paddingVertical:8}}><Text style={{color:c.accent,lineHeight:20}}>{s.label}</Text></Pressable>)}</>}
  </ScrollView>
 }
