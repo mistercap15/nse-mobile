@@ -55,6 +55,20 @@ async function mcxRequest<T>(
   return request<T>(path, { ...opts, timeoutMs });
 }
 
+// Push uses the authenticated Vercel proxy explicitly. Do not forward device
+// tokens to the optional Droplet override or repeat a broadcast on fallback.
+export async function registerMcxPushToken(body: { token: string; platform: "android"; device_name: string }): Promise<void> {
+  const result = await request<{ ok: boolean; token_count: number }>("/api/mcx/push-token", {
+    method: "POST", body, timeoutMs: 15_000,
+  });
+  if (result?.ok !== true) throw new Error("The server did not confirm push registration.");
+}
+
+export async function sendMcxTestPush(): Promise<void> {
+  const result = await request<{ ok?: boolean }>("/api/mcx/push-test", { method: "POST", timeoutMs: 15_000 });
+  if (result?.ok === false) throw new Error("The server rejected the test push.");
+}
+
 export async function fetchMcxStatus(): Promise<McxStatusView> {
   try {
     const body = await mcxRequest<unknown>("/api/mcx/status");

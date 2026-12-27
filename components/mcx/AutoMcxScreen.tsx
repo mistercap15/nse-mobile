@@ -38,6 +38,7 @@ import {
   type McxTrade,
 } from "@/lib/mcxModel";
 import { useMcxArm, useMcxKill, useMcxMode, useMcxStatus, useMcxTrades } from "@/lib/mcxApi";
+import { supportsMcxPush, testMcxPush } from "@/lib/pushNotifications";
 import { useMcxUpstoxConnect } from "@/lib/useMcxUpstoxConnect";
 import { DASH, num, rupees } from "@/lib/format";
 import { TriggerBar } from "@/components/visuals";
@@ -154,6 +155,43 @@ function ConfirmModal({
         </Card>
       </View>
     </Modal>
+  );
+}
+
+function PushTestCard() {
+  const c = useColors();
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const test = async () => {
+    setSending(true);
+    setResult(null);
+    try {
+      await testMcxPush();
+      setResult({ ok: true, message: "Test requested. Check your notification tray or lock screen." });
+    } catch (error) {
+      setResult({ ok: false, message: error instanceof Error ? error.message : "Could not request a test push." });
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Card style={{ padding: Spacing.md, marginTop: Spacing.md }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm }}>
+        <Ionicons name="notifications-outline" size={18} color={c.accent} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 14, fontWeight: "800" }}>MCX alerts</Text>
+          <Text style={{ color: c.soft, fontSize: 11, marginTop: 3 }}>
+            Register this device and send a test to all registered devices.
+          </Text>
+        </View>
+        <Button label="Test Push" variant="ghost" loading={sending} onPress={() => void test()} />
+      </View>
+      {result ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: result.ok ? c.green : c.red, fontSize: 12, marginTop: 8 }}>
+          {result.message}
+        </Text>
+      ) : null}
+    </Card>
   );
 }
 
@@ -456,6 +494,8 @@ export function AutoMcxScreen() {
           connecting={upstox.connecting}
           connectError={upstox.error}
         />
+
+        {supportsMcxPush ? <PushTestCard /> : null}
 
         {actionError ? (
           <Card tint={c.red} style={{ padding: Spacing.md, marginTop: Spacing.md }}>
