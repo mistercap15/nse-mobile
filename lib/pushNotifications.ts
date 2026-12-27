@@ -38,6 +38,22 @@ function getNotifications() {
 if (supportsMcxPush) void getNotifications().catch(() => {});
 
 let registration: { session: string; promise: Promise<void> } | undefined;
+type NotificationsModule = typeof import("expo-notifications");
+let tokenCache: { session: string; value: string; at: number } | undefined;
+let tokenRequest: { session: string; promise: Promise<string> } | undefined;
+
+/** Share token acquisition across MCX and Briefs, without sharing registries. */
+function currentExpoToken(N: NotificationsModule, session: string): Promise<string> {
+  if (tokenCache?.session === session && Date.now() - tokenCache.at < 60_000) return Promise.resolve(tokenCache.value);
+  if (tokenRequest?.session === session) return tokenRequest.promise;
+  const promise = N.getExpoPushTokenAsync({ projectId: PROJECT_ID }).then(({ data }) => {
+    if (peekSession() === session) tokenCache = { session, value: data, at: Date.now() };
+    return data;
+  });
+  tokenRequest = { session, promise };
+  void promise.finally(() => { if (tokenRequest?.promise === promise) tokenRequest = undefined; }).catch(() => {});
+  return promise;
+}
 
 /** Called when the PIN gate opens (including a saved session on launch). */
 export function registerMcxPushNotifications(): Promise<void> {
@@ -62,7 +78,7 @@ export function registerMcxPushNotifications(): Promise<void> {
     if (!permission.granted) {
       throw new Error("Enable BullDesk notifications in Android Settings, then retry.");
     }
-    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID });
+    const token = await currentExpoToken(Notifications, session);
     // A permission prompt/network call can outlive the PIN session. Never send
     // a token anonymously or on behalf of a different session.
     if (peekSession() !== session) throw new Error("Session changed. Unlock BullDesk and retry.");
@@ -155,44 +171,110 @@ export async function clearBriefTap(id:string){
  const N=await getNotifications(),last=await N.getLastNotificationResponseAsync();
  if(last&&briefTap(last,N.DEFAULT_ACTION_IDENTIFIER)?.id===id)await N.clearLastNotificationResponseAsync();
 }
-const STORE_KEY="market-briefs-device-token";
-export type BriefEnrollment = { enrolled: boolean; permissionGranted: boolean };
+const STORE_KEY = "market-briefs-device-token";
+const OPT_OUT_KEY = "market-briefs-opt-out";
+export type BriefEnrollment = { enrolled: boolean; permissionGranted: boolean; optedOut: boolean };
+type SecureStoreModule = typeof import("expo-secure-store");
+let briefQueue: Promise<unknown> = Promise.resolve();
 
-/** Check the exact locally enrolled token on the server, without requesting permission or replacing another device. */
-export async function getBriefEnrollment(): Promise<BriefEnrollment> {
- if(!supportsMcxPush)throw Error("Notifications require the installed Android APK.");
- const session=peekSession();if(!session)throw Error("Unlock BullDesk first.");
- const SecureStore=await import("expo-secure-store");
- const stored=await SecureStore.getItemAsync(STORE_KEY);
- const N=await getNotifications();
- const permission=await N.getPermissionsAsync();
- if(peekSession()!==session)throw Error("Session changed.");
- if(!stored)return {enrolled:false,permissionGranted:permission.granted};
- const {getBriefDeviceStatus}=await import("./marketBriefApi");
- const enrolled=await getBriefDeviceStatus(stored);
- if(peekSession()!==session)throw Error("Session changed.");
- return {enrolled,permissionGranted:permission.granted};
+function queuedBriefWork<T>(work: () => Promise<T>): Promise<T> {
+  const result = briefQueue.then(work, work);
+  briefQueue = result.catch(() => {});
+  return result;
 }
-export async function enrollBriefDevice(enable:boolean) {
- if(!supportsMcxPush)throw Error("Notifications require the installed Android APK.");
- const session=peekSession();if(!session)throw Error("Unlock BullDesk first.");
- const SecureStore=await import("expo-secure-store");
- const {setBriefDevice}=await import("./marketBriefApi");
- if(!enable){
-  const stored=await SecureStore.getItemAsync(STORE_KEY);
-  if(!stored)throw Error("This device has no saved Market Briefs enrollment.");
-  if(peekSession()!==session)throw Error("Session changed.");
-  await setBriefDevice(stored,"disable");
-  await SecureStore.deleteItemAsync(STORE_KEY);return;
- }
- const N=await getNotifications();
- await N.setNotificationChannelAsync(BRIEF_CHANNEL,{name:"Market Briefs",importance:N.AndroidImportance.DEFAULT,sound:"default",enableVibrate:false});
- let permission=await N.getPermissionsAsync();
- if(!permission.granted&&permission.canAskAgain)permission=await N.requestPermissionsAsync();
- if(!permission.granted)throw Error("Allow BullDesk notifications in Android Settings.");
- const {data:token}=await N.getExpoPushTokenAsync({projectId:PROJECT_ID});
- if(peekSession()!==session)throw Error("Session changed.");
- // Save locally first so cancellation or a network timeout still permits disabling.
- await SecureStore.setItemAsync(STORE_KEY,token);
- await setBriefDevice(token,"enable");
+function assertBriefSession(session: string) {
+  if (peekSession() !== session) throw Error("Session changed. Unlock BullDesk and retry.");
+}
+
+/** Check the exact local token on the server; no registration or permission prompt. */
+export async function getBriefEnrollment(): Promise<BriefEnrollment> {
+  if (!supportsMcxPush) throw Error("Notifications require the installed Android APK.");
+  const session = peekSession();
+  if (!session) throw Error("Unlock BullDesk first.");
+  const SecureStore = await import("expo-secure-store");
+  const [stored, optedOutValue] = await Promise.all([SecureStore.getItemAsync(STORE_KEY), SecureStore.getItemAsync(OPT_OUT_KEY)]);
+  const N = await getNotifications();
+  const permission = await N.getPermissionsAsync();
+  assertBriefSession(session);
+  const optedOut = optedOutValue === "off";
+  if (!stored) return { enrolled: false, permissionGranted: permission.granted, optedOut };
+  const { getBriefDeviceStatus } = await import("./marketBriefApi");
+  const enrolled = await getBriefDeviceStatus(stored);
+  assertBriefSession(session);
+  return { enrolled, permissionGranted: permission.granted, optedOut };
+}
+
+async function disableStoredBriefDevice(SecureStore: SecureStoreModule, session: string) {
+  const stored = await SecureStore.getItemAsync(STORE_KEY);
+  assertBriefSession(session);
+  if (!stored) return;
+  const { setBriefDevice } = await import("./marketBriefApi");
+  await setBriefDevice(stored, "disable");
+  assertBriefSession(session);
+  await SecureStore.deleteItemAsync(STORE_KEY);
+}
+
+async function enableBriefDevice(SecureStore: SecureStoreModule, session: string, automatic: boolean) {
+  const N = await getNotifications();
+  // Only the existing MCX setup may prompt. Briefs never re-prompts.
+  const permission = await N.getPermissionsAsync();
+  assertBriefSession(session);
+  if (!permission.granted) {
+    if (automatic) return;
+    throw Error("Allow BullDesk notifications in Android Settings.");
+  }
+  await N.setNotificationChannelAsync(BRIEF_CHANNEL, {
+    name: "Market Briefs", importance: N.AndroidImportance.DEFAULT, sound: "default", enableVibrate: false,
+  });
+  const token = await currentExpoToken(N, session);
+  assertBriefSession(session);
+  const previous = await SecureStore.getItemAsync(STORE_KEY);
+  const { setBriefDevice, getBriefDeviceStatus } = await import("./marketBriefApi");
+  assertBriefSession(session);
+  if (previous && previous !== token) {
+    // Remove only this phone's previous token before replacing it. A failed
+    // request leaves it available for retry instead of duplicating delivery.
+    await setBriefDevice(previous, "disable");
+    assertBriefSession(session);
+    await SecureStore.deleteItemAsync(STORE_KEY);
+  }
+  if (previous === token && await getBriefDeviceStatus(token)) return;
+  assertBriefSession(session);
+  // Retain the new token even if the registration result is ambiguous.
+  await SecureStore.setItemAsync(STORE_KEY, token);
+  await setBriefDevice(token, "enable");
+}
+
+/** First unlock and foreground: default on only with existing permission.
+ * Explicit local OFF persists and also retries an incomplete disable.
+ */
+export function autoRegisterBriefDevice(): Promise<void> {
+  if (!supportsMcxPush) return Promise.resolve();
+  const session = peekSession();
+  if (!session) return Promise.resolve();
+  return queuedBriefWork(async () => {
+    assertBriefSession(session);
+    const SecureStore = await import("expo-secure-store");
+    const optedOut = await SecureStore.getItemAsync(OPT_OUT_KEY) === "off";
+    assertBriefSession(session);
+    if (optedOut) await disableStoredBriefDevice(SecureStore, session);
+    else await enableBriefDevice(SecureStore, session, true);
+  });
+}
+
+/** One switch controls only this phone, not other enrolled phones or MCX. */
+export function enrollBriefDevice(enable: boolean): Promise<void> {
+  if (!supportsMcxPush) return Promise.reject(Error("Notifications require the installed Android APK."));
+  const session = peekSession();
+  if (!session) return Promise.reject(Error("Unlock BullDesk first."));
+  return queuedBriefWork(async () => {
+    assertBriefSession(session);
+    const SecureStore = await import("expo-secure-store");
+    // Write the user's preference before the server call; OFF must survive
+    // timeouts, relaunches, and subsequent automatic registration attempts.
+    await SecureStore.setItemAsync(OPT_OUT_KEY, enable ? "on" : "off");
+    assertBriefSession(session);
+    if (enable) await enableBriefDevice(SecureStore, session, false);
+    else await disableStoredBriefDevice(SecureStore, session);
+  });
 }
