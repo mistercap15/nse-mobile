@@ -431,15 +431,13 @@ ok(
     ideasScreen.includes("PAPER_NOTE"),
 );
 const boardSrc = readFileSync(join(root, "lib/board.ts"), "utf8");
-const pkg = readFileSync(join(root, "package.json"), "utf8");
 ok(
-  "actions, signals and zones share the minute clock, and push is not in this build",
+  "actions, signals and zones share the minute clock; Live Board does not register push",
   boardSrc.includes('queryKey: ["live-board", "actions"]') &&
     boardSrc.includes("msUntilMinuteMark") &&
     boardSrc.includes('"/api/papertest"') &&
     !boardSrc.includes("registerPush") &&
-    !pkg.includes("expo-notifications") &&
-    !pkg.includes("expo-device"),
+    !boardSrc.includes("pushNotifications"),
 );
 ok("green, red, and grey threads are all still lines", (() => {
   const up = funnel.lines.find((line) => line.tone === "up");

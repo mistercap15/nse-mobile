@@ -41,3 +41,7 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Firebase server credentials (never add service-account private keys to Git)
+*firebase-adminsdk*.json
+fcm-service-account*.json

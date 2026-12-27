@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -10,6 +10,7 @@ import { onSessionExpired } from "@/lib/client";
 import { loadSession, peekSession } from "@/lib/session";
 import { useColors, useIsDark } from "@/lib/theme";
 import { LoginScreen } from "@/components/LoginScreen";
+import { clearHandledMcxTap, registerMcxPushNotifications, subscribeToMcxNotificationTaps } from "@/lib/pushNotifications";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -38,6 +39,9 @@ function Gate() {
   const isDark = useIsDark();
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const [pendingMcxTap, setPendingMcxTap] = useState<string | null>(null);
+  const router = useRouter();
+  const navigationRef = useNavigationContainerRef();
 
   useEffect(() => {
     loadSession().then((token) => {
@@ -54,6 +58,36 @@ function Gate() {
   const handleAuthed = useCallback(() => {
     setAuthed(Boolean(peekSession()));
   }, []);
+
+  // Listen even while locked, but keep the app's existing PIN gate intact.
+  useEffect(() => subscribeToMcxNotificationTaps(setPendingMcxTap), []);
+  useEffect(() => {
+    if (ready && authed) void registerMcxPushNotifications().catch(() => {});
+  }, [ready, authed]);
+  useEffect(() => {
+    if (!ready || !authed || !pendingMcxTap) return;
+    let handled = false;
+    const openWhenMounted = () => {
+      if (handled || !peekSession() || !navigationRef.isReady()) return;
+      const state = navigationRef.getRootState();
+      // The external navigation container can be ready even before our
+      // auth-gated Stack mounts. Wait for its MCX route to be registered.
+      const stack = state?.routes[state.index]?.state;
+      if (!stack?.routeNames?.includes("mcx")) return;
+      handled = true;
+      if (stack.routes[stack.index ?? 0]?.name !== "mcx") router.push("/mcx");
+      void clearHandledMcxTap(pendingMcxTap).catch(() => {});
+      setPendingMcxTap((current) => current === pendingMcxTap ? null : current);
+    };
+    const unsubscribeState = navigationRef.addListener("state", openWhenMounted);
+    const unsubscribeReady = navigationRef.addListener("ready", openWhenMounted);
+    const frame = requestAnimationFrame(openWhenMounted);
+    return () => {
+      unsubscribeState();
+      unsubscribeReady();
+      cancelAnimationFrame(frame);
+    };
+  }, [ready, authed, navigationRef, pendingMcxTap, router]);
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
