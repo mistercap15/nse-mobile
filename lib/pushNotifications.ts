@@ -156,6 +156,23 @@ export async function clearBriefTap(id:string){
  if(last&&briefTap(last,N.DEFAULT_ACTION_IDENTIFIER)?.id===id)await N.clearLastNotificationResponseAsync();
 }
 const STORE_KEY="market-briefs-device-token";
+export type BriefEnrollment = { enrolled: boolean; permissionGranted: boolean };
+
+/** Check the exact locally enrolled token on the server, without requesting permission or replacing another device. */
+export async function getBriefEnrollment(): Promise<BriefEnrollment> {
+ if(!supportsMcxPush)throw Error("Notifications require the installed Android APK.");
+ const session=peekSession();if(!session)throw Error("Unlock BullDesk first.");
+ const SecureStore=await import("expo-secure-store");
+ const stored=await SecureStore.getItemAsync(STORE_KEY);
+ const N=await getNotifications();
+ const permission=await N.getPermissionsAsync();
+ if(peekSession()!==session)throw Error("Session changed.");
+ if(!stored)return {enrolled:false,permissionGranted:permission.granted};
+ const {getBriefDeviceStatus}=await import("./marketBriefApi");
+ const enrolled=await getBriefDeviceStatus(stored);
+ if(peekSession()!==session)throw Error("Session changed.");
+ return {enrolled,permissionGranted:permission.granted};
+}
 export async function enrollBriefDevice(enable:boolean) {
  if(!supportsMcxPush)throw Error("Notifications require the installed Android APK.");
  const session=peekSession();if(!session)throw Error("Unlock BullDesk first.");
