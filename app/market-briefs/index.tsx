@@ -11,8 +11,8 @@ export default function MarketBriefs(){
  const c=useColors(),router=useRouter();
  const query=useQuery({queryKey:["market-briefs"],queryFn:fetchBriefs,staleTime:15000,refetchOnMount:"always"});
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[filter,setFilter]=useState("All");
- const options=["All","NSE","MCX","Journal","Outlook"];
- const matches=(kind:string)=>filter==="All"||(filter==="NSE"&&["pre-market","focus-sector","post-market"].includes(kind))||(filter==="MCX"&&kind.startsWith("mcx-"))||(filter==="Journal"&&kind==="smart-money")||(filter==="Outlook"&&["weekly","monthly-expiry"].includes(kind));
+ const options=["All","NSE","MCX","Flows","Outlook"];
+ const matches=(kind:string)=>filter==="All"||(filter==="NSE"&&["pre-market","focus-sector","post-market"].includes(kind))||(filter==="MCX"&&kind.startsWith("mcx-"))||(filter==="Flows"&&kind==="smart-money")||(filter==="Outlook"&&["weekly","monthly-expiry"].includes(kind));
  const dates=new Map<string,NonNullable<typeof query.data>>();
  for(const item of query.data??[]){if(!matches(item.kind))continue;const day=item.id.split(":")[0];const current=dates.get(day)??[];current.push(item);dates.set(day,current);}
  const istDay=(offset:number)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+offset*86400000));
