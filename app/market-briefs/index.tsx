@@ -55,8 +55,9 @@ function AlertSwitch() {
   const known = enrollment.data != null && !enrollment.isError;
   const enabled = enrollment.data?.enrolled === true;
   const caption = busy ? "Checking alerts…" : !known ? "Could not verify status" :
-    enabled && !enrollment.data?.permissionGranted ? "Notifications blocked in Android Settings" :
-    enabled ? "On for this device" : "Off for this device";
+    enabled && enrollment.data?.optedOut ? "Stopping alerts · retry if needed" :
+    !enrollment.data?.permissionGranted && !enrollment.data?.optedOut ? "Notifications blocked in Android Settings" :
+    enabled ? "On for this phone" : "Off for this phone";
 
   const change = async (value: boolean) => {
     if (changingRef.current || !known || enrollment.isFetching) return;
@@ -82,7 +83,7 @@ function AlertSwitch() {
         <Ionicons name="notifications-outline" size={19} color={c.soft} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: c.text, fontSize: 14, fontWeight: "700" }}>Briefing alerts</Text>
-          <Text style={{ color: enabled && !enrollment.data?.permissionGranted ? c.amber : c.dim, fontSize: 11, marginTop: 3 }}>{caption}</Text>
+          <Text style={{ color: known && !enrollment.data?.permissionGranted && !enrollment.data?.optedOut ? c.amber : c.dim, fontSize: 11, marginTop: 3 }}>{caption}</Text>
         </View>
         {busy ? <ActivityIndicator size="small" color={c.accent} accessibilityLabel="Checking alert status" /> : null}
         {!busy && !known ? (

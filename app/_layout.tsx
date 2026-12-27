@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -10,7 +10,7 @@ import { onSessionExpired } from "@/lib/client";
 import { loadSession, peekSession } from "@/lib/session";
 import { useColors, useIsDark } from "@/lib/theme";
 import { LoginScreen } from "@/components/LoginScreen";
-import { clearHandledMcxTap, registerMcxPushNotifications, subscribeToMcxNotificationTaps, subscribeToBriefTaps, clearBriefTap, type BriefTap } from "@/lib/pushNotifications";
+import { clearHandledMcxTap, registerMcxPushNotifications, subscribeToMcxNotificationTaps, subscribeToBriefTaps, clearBriefTap, autoRegisterBriefDevice, type BriefTap } from "@/lib/pushNotifications";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -64,6 +64,36 @@ function Gate() {
   useEffect(() => subscribeToMcxNotificationTaps(setPendingMcxTap), []);
   useEffect(() => {
     if (ready && authed) void registerMcxPushNotifications().catch(() => {});
+  }, [ready, authed]);
+  useEffect(() => {
+    if (!ready || !authed) return;
+    let active = true, running = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const run = async (waitForMcx: boolean, allowRetry: boolean) => {
+      if (!active || running || !peekSession()) return;
+      running = true;
+      try {
+        // Use the existing MCX permission flow on first unlock. Briefs itself
+        // checks only already-granted permission and shares token acquisition.
+        if (waitForMcx) await registerMcxPushNotifications().catch(() => {});
+        if (active && peekSession()) await autoRegisterBriefDevice();
+      } catch {
+        if (active && allowRetry && peekSession()) {
+          retry = setTimeout(() => { void run(false, false); }, 4000);
+        }
+      } finally {
+        running = false;
+        if (active) void queryClient.invalidateQueries({ queryKey: ["market-brief-enrollment"] });
+      }
+    };
+    void run(true, true);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") {
+        if (retry) clearTimeout(retry);
+        void run(false, true);
+      }
+    });
+    return () => { active = false; if (retry) clearTimeout(retry); subscription.remove(); };
   }, [ready, authed]);
   useEffect(() => {
     if (!ready || !authed || !pendingMcxTap) return;

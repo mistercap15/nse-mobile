@@ -40,7 +40,8 @@ function harness({ os = "android", isDevice = true, storeClient = false } = {}) 
   let tokenPromise = Promise.resolve({ data: "ExponentPushToken[test]" });
   let lastPromise;
   let handler;
-  let storedBrief=null, briefEnrolledToken=null, briefStatusFailure=false;
+  const secureValues=new Map();
+  let briefEnrolledToken=null, briefStatusFailure=false;
   const Notifications = {
     AndroidImportance: { MAX: 5, DEFAULT: 3 },
     DEFAULT_ACTION_IDENTIFIER: defaultAction,
@@ -67,9 +68,9 @@ function harness({ os = "android", isDevice = true, storeClient = false } = {}) 
     },
     "./session": { peekSession: () => session },
     "expo-secure-store": {
-      getItemAsync: async () => storedBrief,
-      setItemAsync: async (_key,token) => { storedBrief=token; },
-      deleteItemAsync: async () => { storedBrief=null; },
+      getItemAsync: async (key) => secureValues.get(key)??null,
+      setItemAsync: async (key,value) => { secureValues.set(key,value); },
+      deleteItemAsync: async key => { secureValues.delete(key); },
     },
     "./marketBriefApi": {
       getBriefDeviceStatus: async token => { calls.push(["brief-status",token]);if(briefStatusFailure)throw Error("Unavailable");return token===briefEnrolledToken; },
@@ -89,7 +90,8 @@ function harness({ os = "android", isDevice = true, storeClient = false } = {}) 
     listening: () => Boolean(listener),
     setBriefEnrollment: (token) => { briefEnrolledToken=token; },
     setStatusFailure: value => { briefStatusFailure=value; },
-    storedBrief: () => storedBrief,
+    storedBrief: () => secureValues.get("market-briefs-device-token")??null,
+    briefPreference: () => secureValues.get("market-briefs-opt-out")??null,
     enrolledBrief: () => briefEnrolledToken,
   };
 }
@@ -226,14 +228,14 @@ await test("brief cold launch waits behind PIN and clears after navigating", asy
 });
 await test("Briefs switch reads exact persisted device enrollment without mutating it", async () => {
   const h=harness();h.setPermission({granted:true,canAskAgain:true});
-  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:false,permissionGranted:true});
+  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:false,permissionGranted:true,optedOut:false});
   assert.ok(!h.calls.some(([name])=>name==="brief-device"));
   await h.api.enrollBriefDevice(true);
   assert.equal(h.storedBrief(),"ExponentPushToken[test]");
-  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:true,permissionGranted:true});
+  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:true,permissionGranted:true,optedOut:false});
   assert.equal(h.calls.filter(([name])=>name==="brief-device").length,1);
   h.setPermission({granted:false,canAskAgain:false});
-  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:true,permissionGranted:false});
+  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:true,permissionGranted:false,optedOut:false});
   h.setStatusFailure(true);
   await assert.rejects(h.api.getBriefEnrollment(),/Unavailable/); // unknown, never report false on network failure
 });
@@ -261,5 +263,45 @@ await test("Market Briefs uses native switch and consistent underline tabs", asy
   assert.match(screen,/disabled=\{busy \|\| !known\}/);
   assert.match(screen,/await refetch\(\)/);
   assert.doesNotMatch(screen,/Enable alerts here|>Disable</);
+});
+await test("automatic Briefs enrollment uses already-granted permission and never prompts", async () => {
+  const h=harness();
+  h.setPermission({granted:false,canAskAgain:true});
+  await h.api.autoRegisterBriefDevice();
+  assert.ok(!h.calls.some(([name])=>name==="requestPermission"||name==="brief-device"||name==="getToken"));
+  h.setPermission({granted:true,canAskAgain:true});
+  await h.api.autoRegisterBriefDevice();
+  assert.equal(h.storedBrief(),"ExponentPushToken[test]");
+  assert.equal(h.enrolledBrief(),"ExponentPushToken[test]");
+  assert.ok(!h.calls.some(([name])=>name==="requestPermission"));
+  await h.api.autoRegisterBriefDevice();
+  assert.equal(h.calls.filter(([name])=>name==="brief-device").length,1);
+});
+await test("explicit phone OFF survives auto-registration; ON restores that phone", async () => {
+  const h=harness();h.setPermission({granted:true,canAskAgain:true});
+  await h.api.autoRegisterBriefDevice();
+  await h.api.enrollBriefDevice(false);
+  assert.equal(h.briefPreference(),"off");
+  assert.equal(h.storedBrief(),null);
+  await h.api.autoRegisterBriefDevice();
+  assert.equal(h.enrolledBrief(),null);
+  assert.deepEqual(await h.api.getBriefEnrollment(),{enrolled:false,permissionGranted:true,optedOut:true});
+  await h.api.enrollBriefDevice(true);
+  assert.equal(h.briefPreference(),"on");
+  assert.equal(h.enrolledBrief(),"ExponentPushToken[test]");
+});
+await test("MCX and Briefs share existing token but use separate registration calls", async () => {
+  const h=harness();h.setPermission({granted:true,canAskAgain:true});
+  await h.api.registerMcxPushNotifications();
+  await h.api.autoRegisterBriefDevice();
+  assert.equal(h.calls.filter(([name])=>name==="getToken").length,1);
+  assert.equal(h.calls.filter(([name])=>name==="register").length,1);
+  assert.equal(h.calls.filter(([name])=>name==="brief-device").length,1);
+});
+await test("root unlock and foreground automatically register Briefs with bounded retry", async () => {
+  const layout=readFileSync(join(root,"app/_layout.tsx"),"utf8");
+  assert.match(layout,/await autoRegisterBriefDevice\(\)/);
+  assert.match(layout,/AppState\.addEventListener\("change"/);
+  assert.match(layout,/run\(false, false\)/);
 });
 console.log(`\n${passed} push tests passed`);
