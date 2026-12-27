@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { EmptyState, ErrorState, Label, Loading, UnderlineTabBar } from "@/components/ui";
+import { SwipePager } from "@/components/SwipePager";
 import { Spacing, Type, useColors } from "@/lib/theme";
 import { fetchBriefs, type Brief } from "@/lib/marketBriefApi";
 import { enrollBriefDevice, getBriefEnrollment, supportsMcxPush } from "@/lib/pushNotifications";
@@ -130,27 +131,70 @@ function BriefRow({ item, onOpen }: { item: Brief; onOpen: () => void }) {
   );
 }
 
-export default function MarketBriefs() {
+function BriefList({
+  filter, data, pending, error, refreshing, onRefresh, onOpen,
+}: {
+  filter: Filter;
+  data: Brief[] | undefined;
+  pending: boolean;
+  error: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onOpen: (item: Brief) => void;
+}) {
   const c = useColors();
-  const router = useRouter();
-  const query = useQuery({ queryKey: ["market-briefs"], queryFn: fetchBriefs, staleTime: 15000, refetchOnMount: "always" });
-  const [filter, setFilter] = useState<Filter>("all");
   const sections = useMemo(() => {
     const dates = new Map<string, Brief[]>();
-    for (const item of query.data ?? []) {
+    for (const item of data ?? []) {
       if (!matches(item.kind, filter)) continue;
       const day = item.id.split(":")[0];
       const current = dates.get(day) ?? [];
       current.push(item);
       dates.set(day, current);
     }
-    return Array.from(dates.entries()).map(([day, data]) => ({
+    return Array.from(dates.entries()).map(([day, items]) => ({
       day,
       title: day === istDay(0) ? "Today" : day === istDay(-1) ? "Yesterday" :
         new Date(day + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
-      data,
+      data: items,
     }));
-  }, [query.data, filter]);
+  }, [data, filter]);
+
+  return (
+    <SectionList
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: Spacing.xxl }}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
+      nestedScrollEnabled
+      directionalLockEnabled
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      sections={sections}
+      stickySectionHeadersEnabled={false}
+      keyExtractor={item => item.id}
+      renderSectionHeader={({ section }) => (
+        <View style={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xs, flexDirection: "row", justifyContent: "space-between" }}>
+          <Label style={{ color: c.soft }}>{section.title}</Label>
+          <Text style={{ color: c.dim, fontSize: 11 }}>{section.data.length} {section.data.length === 1 ? "brief" : "briefs"}</Text>
+        </View>
+      )}
+      ListHeaderComponent={error && data ? <Text style={{ color: c.amber, fontSize: 12, paddingVertical: Spacing.sm }}>Could not refresh. Showing last loaded reports.</Text> : null}
+      ListEmptyComponent={
+        pending ? <Loading text="Loading briefings…" /> :
+        error && !data ? <ErrorState message="Could not load briefings." onRetry={onRefresh} /> :
+        <EmptyState title={filter === "all" ? "No briefings yet" : "No briefings"} hint={filter === "all" ? "Scheduled briefings will appear here." : "Nothing in this category yet."} />
+      }
+      renderItem={({ item }) => <BriefRow item={item} onOpen={() => onOpen(item)} />}
+    />
+  );
+}
+
+export default function MarketBriefs() {
+  const c = useColors();
+  const router = useRouter();
+  const query = useQuery({ queryKey: ["market-briefs"], queryFn: fetchBriefs, staleTime: 15000, refetchOnMount: "always" });
+  const [filter, setFilter] = useState<Filter>("all");
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -158,31 +202,25 @@ export default function MarketBriefs() {
         {supportsMcxPush ? <AlertSwitch /> : null}
         <UnderlineTabBar<Filter> options={FILTERS} value={filter} onChange={setFilter} scroll />
       </View>
-      <SectionList
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: Spacing.md, paddingBottom: Spacing.xxl }}
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-        refreshing={query.isRefetching}
-        onRefresh={() => void query.refetch()}
-        sections={sections}
-        stickySectionHeadersEnabled={false}
-        keyExtractor={item => item.id}
-        renderSectionHeader={({ section }) => (
-          <View style={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xs, flexDirection: "row", justifyContent: "space-between" }}>
-            <Label style={{ color: c.soft }}>{section.title}</Label>
-            <Text style={{ color: c.dim, fontSize: 11 }}>{section.data.length} {section.data.length === 1 ? "brief" : "briefs"}</Text>
-          </View>
-        )}
-        ListHeaderComponent={query.isError && query.data ? <Text style={{ color: c.amber, fontSize: 12, paddingVertical: Spacing.sm }}>Could not refresh. Showing last loaded reports.</Text> : null}
-        ListEmptyComponent={
-          query.isPending ? <Loading text="Loading briefings…" /> :
-          query.isError && !query.data ? <ErrorState message="Could not load briefings." onRetry={() => void query.refetch()} /> :
-          <EmptyState title={filter === "all" ? "No briefings yet" : "No briefings"} hint={filter === "all" ? "Scheduled briefings will appear here." : "Nothing in this category yet."} />
-        }
-        renderItem={({ item }) => (
-          <BriefRow item={item} onOpen={() => router.push({ pathname: "/market-briefs/[id]", params: { id: item.id } } as never)} />
-        )}
+      <SwipePager
+        index={FILTERS.findIndex(option => option.value === filter)}
+        count={FILTERS.length}
+        onIndex={next => {
+          const option = FILTERS[next];
+          if (option) setFilter(option.value);
+        }}
+        pages={FILTERS.map(option => (
+          <BriefList
+            key={option.value}
+            filter={option.value}
+            data={query.data}
+            pending={query.isPending}
+            error={query.isError}
+            refreshing={query.isRefetching}
+            onRefresh={() => void query.refetch()}
+            onOpen={item => router.push({ pathname: "/market-briefs/[id]", params: { id: item.id } } as never)}
+          />
+        ))}
       />
     </View>
   );
