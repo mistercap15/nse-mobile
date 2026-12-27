@@ -10,7 +10,7 @@ import { onSessionExpired } from "@/lib/client";
 import { loadSession, peekSession } from "@/lib/session";
 import { useColors, useIsDark } from "@/lib/theme";
 import { LoginScreen } from "@/components/LoginScreen";
-import { clearHandledMcxTap, registerMcxPushNotifications, subscribeToMcxNotificationTaps } from "@/lib/pushNotifications";
+import { clearHandledMcxTap, registerMcxPushNotifications, subscribeToMcxNotificationTaps, subscribeToBriefTaps, clearBriefTap, type BriefTap } from "@/lib/pushNotifications";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -40,6 +40,7 @@ function Gate() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [pendingMcxTap, setPendingMcxTap] = useState<string | null>(null);
+  const [pendingBriefTap,setPendingBriefTap]=useState<BriefTap|null>(null);
   const router = useRouter();
   const navigationRef = useNavigationContainerRef();
 
@@ -89,6 +90,23 @@ function Gate() {
     };
   }, [ready, authed, navigationRef, pendingMcxTap, router]);
 
+  useEffect(()=>subscribeToBriefTaps(setPendingBriefTap),[]);
+  useEffect(()=>{
+    if(!ready||!authed||!pendingBriefTap)return;
+    let handled=false;
+    const open=()=>{
+      if(handled||!peekSession()||!navigationRef.isReady())return;
+      const state=navigationRef.getRootState(),stack=state?.routes[state.index]?.state;
+      if(!stack?.routeNames?.includes("market-briefs/[id]"))return;
+      handled=true;
+      router.push({pathname:"/market-briefs/[id]",params:{id:pendingBriefTap.reportId}} as never);
+      void clearBriefTap(pendingBriefTap.id).catch(()=>{});
+      setPendingBriefTap(current=>current?.id===pendingBriefTap.id?null:current);
+    };
+    const unstate=navigationRef.addListener("state",open),unready=navigationRef.addListener("ready",open),frame=requestAnimationFrame(open);
+    return()=>{unstate();unready();cancelAnimationFrame(frame)};
+  },[ready,authed,navigationRef,pendingBriefTap,router]);
+
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
   return (
@@ -120,6 +138,8 @@ function Gate() {
           <Stack.Screen name="research/sector-rotation" options={{ title: "Sector Rotation" }} />
           <Stack.Screen name="research/calendar" options={{ title: "Calendar" }} />
           <Stack.Screen name="research/backtest" options={{ title: "Backtest" }} />
+          <Stack.Screen name="market-briefs/index" options={{ title: "Market Briefs" }} />
+          <Stack.Screen name="market-briefs/[id]" options={{ title: "Briefing" }} />
           <Stack.Screen name="mcx" options={{ title: "Auto MCX" }} />
         </Stack>
       ) : (

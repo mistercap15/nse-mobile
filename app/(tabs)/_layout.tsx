@@ -22,6 +22,9 @@ function HeaderActions() {
   const router = useRouter();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginRight: 14 }}>
+      <Pressable onPress={() => router.push("/market-briefs" as never)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Market Briefs">
+        <Ionicons name="newspaper-outline" size={21} color={c.text} />
+      </Pressable>
       <Pressable onPress={() => router.push("/search" as never)} hitSlop={10} accessibilityLabel="Search stocks">
         <Ionicons name="search-outline" size={20} color={c.text} />
       </Pressable>

@@ -122,3 +122,60 @@ export async function clearHandledMcxTap(id: string): Promise<void> {
   const last = await Notifications.getLastNotificationResponseAsync();
   if (last && mcxTapId(last, Notifications.DEFAULT_ACTION_IDENTIFIER) === id) await Notifications.clearLastNotificationResponseAsync();
 }
+
+const BRIEF_CHANNEL="market-briefs";
+const BRIEF_SCREEN="/market-briefs";
+export type BriefTap={id:string;reportId:string};
+const BRIEF_ID=/^\d{4}-\d{2}-\d{2}:(pre-market|focus-sector|mcx-morning|post-market|mcx-evening|smart-money|weekly|monthly-expiry)$/;
+function briefTap(response:NotificationResponse, defaultAction:string):BriefTap|null {
+ if(response.actionIdentifier!==defaultAction)return null;
+ const request=response.notification.request, data=request.content.data;
+ if(data?.screen!==BRIEF_SCREEN||typeof data.reportId!=="string"||!BRIEF_ID.test(data.reportId))return null;
+ return {id:request.identifier,reportId:data.reportId};
+}
+export function subscribeToBriefTaps(onTap:(tap:BriefTap)=>void):()=>void {
+ if(!supportsMcxPush)return()=>{};
+ let active=true,subscription:{remove:()=>void}|undefined,sawLive=false;
+ const seen=new Set<string>();
+ const accept=(r:NotificationResponse|null, action:string)=>{
+  if(!active||!r)return false;
+  const tap=briefTap(r,action);if(!tap||seen.has(tap.id))return false;
+  seen.add(tap.id);onTap(tap);return true;
+ };
+ void getNotifications().then(async N=>{
+  if(!active)return;
+  subscription=N.addNotificationResponseReceivedListener(r=>{if(accept(r,N.DEFAULT_ACTION_IDENTIFIER))sawLive=true});
+  const last=await N.getLastNotificationResponseAsync();
+  if(!sawLive)accept(last,N.DEFAULT_ACTION_IDENTIFIER);
+ }).catch(()=>{});
+ return()=>{active=false;subscription?.remove()};
+}
+export async function clearBriefTap(id:string){
+ if(!supportsMcxPush)return;
+ const N=await getNotifications(),last=await N.getLastNotificationResponseAsync();
+ if(last&&briefTap(last,N.DEFAULT_ACTION_IDENTIFIER)?.id===id)await N.clearLastNotificationResponseAsync();
+}
+const STORE_KEY="market-briefs-device-token";
+export async function enrollBriefDevice(enable:boolean) {
+ if(!supportsMcxPush)throw Error("Notifications require the installed Android APK.");
+ const session=peekSession();if(!session)throw Error("Unlock BullDesk first.");
+ const SecureStore=await import("expo-secure-store");
+ const {setBriefDevice}=await import("./marketBriefApi");
+ if(!enable){
+  const stored=await SecureStore.getItemAsync(STORE_KEY);
+  if(!stored)throw Error("This device has no saved Market Briefs enrollment.");
+  if(peekSession()!==session)throw Error("Session changed.");
+  await setBriefDevice(stored,"disable");
+  await SecureStore.deleteItemAsync(STORE_KEY);return;
+ }
+ const N=await getNotifications();
+ await N.setNotificationChannelAsync(BRIEF_CHANNEL,{name:"Market Briefs",importance:N.AndroidImportance.DEFAULT,sound:"default",enableVibrate:false});
+ let permission=await N.getPermissionsAsync();
+ if(!permission.granted&&permission.canAskAgain)permission=await N.requestPermissionsAsync();
+ if(!permission.granted)throw Error("Allow BullDesk notifications in Android Settings.");
+ const {data:token}=await N.getExpoPushTokenAsync({projectId:PROJECT_ID});
+ if(peekSession()!==session)throw Error("Session changed.");
+ // Save locally first so cancellation or a network timeout still permits disabling.
+ await SecureStore.setItemAsync(STORE_KEY,token);
+ await setBriefDevice(token,"enable");
+}
