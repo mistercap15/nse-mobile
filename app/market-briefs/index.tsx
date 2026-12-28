@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, SectionList, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Pressable, SectionList, Switch, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Label, Loading, UnderlineTabBar } from "@/compo
 import { SwipePager } from "@/components/SwipePager";
 import { Spacing, Type, useColors } from "@/lib/theme";
 import { fetchBriefs, type Brief } from "@/lib/marketBriefApi";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { enrollBriefDevice, getBriefEnrollment, supportsMcxPush } from "@/lib/pushNotifications";
 
 type Filter = "all" | "nse" | "mcx" | "flows" | "outlook";
@@ -18,6 +19,15 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "outlook", label: "Outlook" },
 ];
 const ENROLLMENT_KEY = ["market-brief-enrollment"] as const;
+const CLEAR_KEY = ["market-briefs-cleared-ids"] as const;
+const CLEAR_STORAGE = "market-briefs:cleared-ids";
+const readCleared = async (): Promise<string[]> => {
+  const raw = await AsyncStorage.getItem(CLEAR_STORAGE);
+  if (raw === null) return [];
+  const ids: unknown = JSON.parse(raw);
+  if (!Array.isArray(ids) || !ids.every(id => typeof id === "string")) throw new Error("Could not read cleared briefings.");
+  return ids;
+};
 const timeLabel = (date: string) => new Date(date).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
 const istDay = (offset: number) => new Date(Date.now() + offset * 86400000 + 19800000).toISOString().slice(0, 10);
 
@@ -37,7 +47,8 @@ function AlertSwitch() {
     queryFn: getBriefEnrollment,
     retry: false,
     staleTime: 0,
-    refetchOnMount: "always",
+    gcTime: Infinity,
+    refetchOnMount: false,
   });
   const { refetch } = enrollment;
   const [changing, setChanging] = useState(false);
@@ -52,16 +63,17 @@ function AlertSwitch() {
     return () => sub.remove();
   }, [refetch]);
 
-  const busy = changing || enrollment.isFetching;
-  const known = enrollment.data != null && !enrollment.isError;
+  const known = enrollment.data != null;
+  const busy = changing || (!known && enrollment.isFetching);
   const enabled = enrollment.data?.enrolled === true;
   const caption = busy ? "Checking alerts…" : !known ? "Could not verify status" :
     enabled && enrollment.data?.optedOut ? "Stopping alerts · retry if needed" :
     !enrollment.data?.permissionGranted && !enrollment.data?.optedOut ? "Notifications blocked in Android Settings" :
+    enrollment.isError ? (enabled ? "On · could not refresh" : "Off · could not refresh") :
     enabled ? "On for this phone" : "Off for this phone";
 
   const change = async (value: boolean) => {
-    if (changingRef.current || !known || enrollment.isFetching) return;
+    if (changingRef.current || !known) return;
     changingRef.current = true;
     setChanging(true);
     setError(null);
@@ -87,7 +99,7 @@ function AlertSwitch() {
           <Text style={{ color: known && !enrollment.data?.permissionGranted && !enrollment.data?.optedOut ? c.amber : c.dim, fontSize: 11, marginTop: 3 }}>{caption}</Text>
         </View>
         {busy ? <ActivityIndicator size="small" color={c.accent} accessibilityLabel="Checking alert status" /> : null}
-        {!busy && !known ? (
+        {!busy && (!known || enrollment.isError) ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Retry alert status" onPress={() => void refetch()} hitSlop={10}>
             <Ionicons name="refresh" size={18} color={c.accent} />
           </Pressable>
@@ -106,17 +118,18 @@ function AlertSwitch() {
   );
 }
 
-function BriefRow({ item, onOpen }: { item: Brief; onOpen: () => void }) {
+function BriefRow({ item, onOpen, onClear }: { item: Brief; onOpen: () => void; onClear: () => void }) {
   const c = useColors();
   const preview = item.body.replace(/\*\*/g, "").replace(/_Analysis, not advice\._/g, "").trim();
   return (
+    <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: c.border }}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${item.title}`}
       onPress={onOpen}
       style={({ pressed }) => ({
-        flexDirection: "row", alignItems: "center", gap: Spacing.sm,
-        paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.border,
+        flex: 1, flexDirection: "row", alignItems: "center", gap: Spacing.sm,
+        paddingVertical: 14,
         opacity: pressed ? 0.72 : 1,
       })}
     >
@@ -126,13 +139,17 @@ function BriefRow({ item, onOpen }: { item: Brief; onOpen: () => void }) {
         <Text style={{ color: c.dim, fontSize: 12, lineHeight: 18 }} numberOfLines={2}>{preview}</Text>
       </View>
       <Text style={{ color: c.dim, fontSize: 11, ...Type.numeric }}>{timeLabel(item.scheduledFor)}</Text>
-      <Ionicons name="chevron-forward" size={14} color={c.dim} />
     </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${item.title}`} onPress={onClear}
+      style={({ pressed }) => ({ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+      <Ionicons name="trash-outline" size={17} color={c.dim} />
+    </Pressable>
+    </View>
   );
 }
 
 function BriefList({
-  filter, data, pending, error, refreshing, onRefresh, onOpen,
+  filter, data, pending, error, refreshing, onRefresh, onOpen, onClear,
 }: {
   filter: Filter;
   data: Brief[] | undefined;
@@ -141,6 +158,7 @@ function BriefList({
   refreshing: boolean;
   onRefresh: () => void;
   onOpen: (item: Brief) => void;
+  onClear: (item: Brief) => void;
 }) {
   const c = useColors();
   const sections = useMemo(() => {
@@ -185,7 +203,7 @@ function BriefList({
         error && !data ? <ErrorState message="Could not load briefings." onRetry={onRefresh} /> :
         <EmptyState title={filter === "all" ? "No briefings yet" : "No briefings"} hint={filter === "all" ? "Scheduled briefings will appear here." : "Nothing in this category yet."} />
       }
-      renderItem={({ item }) => <BriefRow item={item} onOpen={() => onOpen(item)} />}
+      renderItem={({ item }) => <BriefRow item={item} onOpen={() => onOpen(item)} onClear={() => onClear(item)} />}
     />
   );
 }
@@ -193,8 +211,36 @@ function BriefList({
 export default function MarketBriefs() {
   const c = useColors();
   const router = useRouter();
+  const qc = useQueryClient();
   const query = useQuery({ queryKey: ["market-briefs"], queryFn: fetchBriefs, staleTime: 15000, refetchOnMount: "always" });
   const [filter, setFilter] = useState<Filter>("all");
+  const cleared = useQuery({ queryKey: CLEAR_KEY, queryFn: readCleared, staleTime: Infinity, gcTime: Infinity, retry: false });
+  const visible = useMemo(() => {
+    if (!cleared.data) return undefined;
+    const hidden = new Set(cleared.data);
+    return query.data?.filter(item => !hidden.has(item.id));
+  }, [query.data, cleared.data]);
+  const clearing = useRef(false);
+
+  const clearBrief = (item: Brief) => {
+    Alert.alert("Clear this briefing?", "Hide this report from the list on this phone. Other phones and server history are unchanged.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Clear", style: "destructive", onPress: async () => {
+        if (clearing.current) return;
+        clearing.current = true;
+        try {
+          const previous = qc.getQueryData<string[]>(CLEAR_KEY) ?? await readCleared();
+          const next = Array.from(new Set([...previous, item.id]));
+          await AsyncStorage.setItem(CLEAR_STORAGE, JSON.stringify(next));
+          qc.setQueryData(CLEAR_KEY, next);
+        } catch {
+          Alert.alert("Could not clear briefing", "Please try again.");
+        } finally {
+          clearing.current = false;
+        }
+      } },
+    ]);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -213,11 +259,12 @@ export default function MarketBriefs() {
           <BriefList
             key={option.value}
             filter={option.value}
-            data={query.data}
-            pending={query.isPending}
-            error={query.isError}
+            data={visible}
+            pending={query.isPending || cleared.isPending}
+            error={query.isError || cleared.isError}
             refreshing={query.isRefetching}
-            onRefresh={() => void query.refetch()}
+            onRefresh={() => { void query.refetch(); if (cleared.isError) void cleared.refetch(); }}
+            onClear={clearBrief}
             onOpen={item => router.push({ pathname: "/market-briefs/[id]", params: { id: item.id } } as never)}
           />
         ))}
