@@ -318,7 +318,8 @@ await test("Market Briefs uses actual adjacent pages with synchronized swipe and
     react:React,
     "react-native":{ActivityIndicator:"ActivityIndicator",AppState:{},Pressable:"Pressable",SectionList:"SectionList",Switch:"Switch",Text:"Text",View:"View"},
     "expo-router":{useFocusEffect:()=>{},useRouter:()=>({push:route=>navigation.push(route)})},
-    "@tanstack/react-query":{useQuery:()=>({data:fixtures,isPending:false,isError:false,isRefetching:false,refetch:()=>{refreshes++;return Promise.resolve();}})},
+    "@tanstack/react-query":{useQueryClient:()=>({}),useQuery:({queryKey})=>({data:queryKey[0]==="market-briefs-cleared-ids"?[]:fixtures,isPending:false,isError:false,isRefetching:false,refetch:()=>{refreshes++;return Promise.resolve();}})},
+    "@react-native-async-storage/async-storage":{},
     "@expo/vector-icons/Ionicons":"Ionicons",
     "@/components/ui":{EmptyState:"EmptyState",ErrorState:"ErrorState",Label:"Label",Loading:"Loading",UnderlineTabBar:"UnderlineTabBar"},
     "@/components/SwipePager":{SwipePager:"SwipePager"},
@@ -357,5 +358,64 @@ await test("Market Briefs uses actual adjacent pages with synchronized swipe and
   const nativePager=readFileSync(join(root,"components/SwipePager.tsx"),"utf8");
   assert.match(nativePager,/pagingEnabled/);assert.match(nativePager,/nestedScrollEnabled/);assert.match(nativePager,/directionalLockEnabled/);
   assert.match(nativePager,/Math\.max\(0, Math\.min\(count - 1,/);
+});
+
+await test("Briefs keeps cached alert state during focus refresh and clears individual reports only on this phone", async () => {
+  const day = offset => new Date(Date.now()+offset*86400000+19800000).toISOString().slice(0,10);
+  const fixtures = [-1,0,1].map(offset=>({id:day(offset)+":pre-market",kind:"pre-market",title:"Brief",body:"Brief",scheduledFor:day(offset)+"T03:00:00Z"}));
+  let cleared=[], stored=null, alerts=[], writes=0, fetching=true, failure=false, enrollment={enrolled:true,permissionGranted:true,optedOut:false};
+  let focusCallback;
+  const React={
+    createElement:(type,props,...children)=>({type,props:props??{},children:children.flat(Infinity)}),
+    useState:initial=>[initial,()=>{}],useMemo:work=>work(),useCallback:fn=>fn,useEffect:()=>{},useRef:value=>({current:value}),
+  };
+  const mocks={
+    react:React,
+    "react-native":{ActivityIndicator:"ActivityIndicator",Alert:{alert:(...args)=>alerts.push(args)},AppState:{},Pressable:"Pressable",SectionList:"SectionList",Switch:"Switch",Text:"Text",View:"View"},
+    "expo-router":{useFocusEffect:fn=>{focusCallback=fn;},useRouter:()=>({push:()=>{}})},
+    "@tanstack/react-query":{
+      useQueryClient:()=>({getQueryData:()=>cleared,setQueryData:(key,value)=>{assert.deepEqual(key,["market-briefs-cleared-ids"]);cleared=value;}}),
+      useQuery:({queryKey,queryFn})=>({data:queryKey[0]==="market-briefs-cleared-ids"?cleared:queryKey[0]==="market-brief-enrollment"?enrollment:fixtures,isFetching:fetching,isPending:false,isError:queryKey[0]==="market-brief-enrollment"&&failure,isRefetching:false,refetch:()=>Promise.resolve(),queryFn}),
+    },
+    "@react-native-async-storage/async-storage":{getItem:async()=>stored,setItem:async(key,value)=>{assert.equal(key,"market-briefs:cleared-ids");stored=value;writes++;}},
+    "@expo/vector-icons/Ionicons":"Ionicons",
+    "@/components/ui":{EmptyState:"EmptyState",ErrorState:"ErrorState",Label:"Label",Loading:"Loading",UnderlineTabBar:"UnderlineTabBar"},
+    "@/components/SwipePager":{SwipePager:"SwipePager"},
+    "@/lib/theme":{useColors:()=>({}),Spacing:{},Type:{numeric:{}}},
+    "@/lib/marketBriefApi":{fetchBriefs:()=>{}},
+    "@/lib/pushNotifications":{supportsMcxPush:true,getBriefEnrollment:()=>{},enrollBriefDevice:()=>{}},
+  };
+  const {default:MarketBriefs}=load("app/market-briefs/index.tsx",mocks);
+  function find(node,predicate) {
+    if(!node||typeof node!=="object")return;
+    if(predicate(node))return node;
+    for(const child of node.children??[]){const found=find(child,predicate);if(found)return found;}
+  }
+  const switchTree=()=>{const node=find(MarketBriefs(),n=>typeof n.type==="function"&&n.type.name==="AlertSwitch");return node.type();};
+  const switchNode=()=>find(switchTree(),n=>n.type==="Switch");
+  assert.equal(switchNode().props.value,true);assert.equal(switchNode().props.disabled,false);
+  assert.equal(find(switchTree(),n=>n.type==="ActivityIndicator"),undefined,"silent background refresh does not flash loading");
+  await focusCallback();
+  failure=true;
+  assert.equal(switchNode().props.value,true,"failed background check keeps known value");
+  assert.equal(switchNode().props.disabled,false);
+  assert.ok(find(switchTree(),n=>n.props.accessibilityLabel==="Retry alert status"));
+  failure=false;enrollment=undefined;
+  assert.equal(switchNode().props.disabled,true);assert.ok(find(switchTree(),n=>n.type==="ActivityIndicator"),"first check still loads");
+  const render=()=>MarketBriefs();
+  const visible=()=>find(render(),n=>n.type==="SwipePager").props.pages[0].props.data.map(item=>item.id);
+  assert.equal(visible().length,3);
+  const list=find(render(),n=>n.type==="SwipePager").props.pages[0];
+  const listTree=list.type(list.props);
+  const row=listTree.props.renderItem({item:fixtures[1]});
+  const rowTree=row.type(row.props);
+  const clear=find(rowTree,n=>n.props.accessibilityLabel==="Clear Brief");
+  assert.ok(clear,"each individual row has an accessible clear action");
+  clear.props.onPress();assert.equal(writes,0);assert.equal(alerts[0][2][0].style,"cancel");
+  await alerts[0][2][1].onPress();
+  assert.equal(writes,1);assert.deepEqual(JSON.parse(stored),[fixtures[1].id]);assert.deepEqual(visible(),[fixtures[0].id,fixtures[2].id]);
+  // A fresh list mount reads the persisted per-phone report IDs.
+  cleared=JSON.parse(await mocks["@react-native-async-storage/async-storage"].getItem("market-briefs:cleared-ids"));
+  assert.deepEqual(visible(),[fixtures[0].id,fixtures[2].id]);
 });
 console.log(`\n${passed} push tests passed`);
