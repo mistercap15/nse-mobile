@@ -316,7 +316,7 @@ function normalizeTrade(raw: unknown, index: number): McxTrade | null {
   if (!row) return null;
   const symbol = asSymbol(row.symbol) ?? asString(row.symbol) ?? "GOLDM";
   return {
-    id: asString(row.id) ?? `${symbol}-${index}`,
+    id: asString(row.id) ?? (typeof row.id === "number" && Number.isFinite(row.id) ? String(row.id) : `${symbol}-${index}`),
     session_date: asString(row.session_date),
     symbol,
     contract: asString(row.contract),
@@ -555,4 +555,69 @@ export function manualMcxQuoteLevels(
   const breakeven = entry + direction * 1.5 * risk;
   if (target <= 0 || breakeven <= 0) return null;
   return { risk, target, breakeven };
+}
+
+
+/** The status summary follows engine mode; the manual comparison must always
+ * come from explicit PAPER ledger rows, even after automation is enabled. */
+export function normalizePaperLedger(raw: unknown): McxTrade[] {
+  const row = asRecord(raw);
+  const list = Array.isArray(raw) ? raw : Array.isArray(row?.trades) ? row.trades : null;
+  if (!list) throw new Error("Paper ledger response is unavailable.");
+  const result: McxTrade[] = [];
+  const seen = new Set<string>();
+  for (const [index, item] of list.entries()) {
+    const trade = asRecord(item);
+    const mode = String(trade?.mode ?? "").toUpperCase();
+    if (mode === "LIVE") continue;
+    if (mode !== "PAPER" || !asSymbol(trade?.symbol)) {
+      throw new Error("Paper ledger contains an unverified trade record.");
+    }
+    const normalized = normalizeTrade(item, index);
+    if (!normalized) throw new Error("Paper ledger contains an invalid trade record.");
+    if (!seen.has(normalized.id)) {
+      seen.add(normalized.id);
+      result.push(normalized);
+    }
+  }
+  return result;
+}
+
+export interface McxPaperPerformance {
+  closed: McxTrade[];
+  total: number;
+  wins: number;
+  losses: number;
+  flat: number;
+  winRate: number | null;
+  netPnl: number | null;
+  todayPnl: number | null;
+  missingPnl: number;
+  missingSessionDate: number;
+}
+
+export function paperMcxPerformance(trades: McxTrade[], now: number): McxPaperPerformance {
+  const today = mcxSessionDate(now);
+  const closed = trades.filter((t) => t.mode === "PAPER" && t.exit_price != null);
+  const scored = closed.filter((t) => t.net_pnl != null);
+  const missingPnl = closed.length - scored.length;
+  const missingSessionDate = closed.filter((t) => !t.session_date || !/^\d{4}-\d{2}-\d{2}$/.test(t.session_date)).length;
+  const todayTrades = closed.filter((t) => t.session_date === today);
+  const wins = scored.filter((t) => t.net_pnl! > 0).length;
+  const losses = scored.filter((t) => t.net_pnl! < 0).length;
+  const flat = scored.length - wins - losses;
+  const sum = (rows: McxTrade[]) => Math.round(rows.reduce((acc, t) => acc + (t.net_pnl ?? 0), 0) * 100) / 100;
+  return {
+    closed, total: closed.length, wins, losses, flat,
+    winRate: scored.length ? wins / scored.length * 100 : null,
+    netPnl: missingPnl ? null : sum(closed),
+    todayPnl: missingSessionDate || todayTrades.some((t) => t.net_pnl == null) ? null : sum(todayTrades),
+    missingPnl, missingSessionDate,
+  };
+}
+
+/** Kill is reserved for an explicitly reported live engine. In PAPER it
+ * would stop the simulator, and in OFF the backend may not flatten orders. */
+export function canRequestMcxKill(status: McxStatusView): boolean {
+  return status.connected && status.mode === "LIVE";
 }

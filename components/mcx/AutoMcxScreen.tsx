@@ -16,7 +16,9 @@ import {
   type McxManualCall,
   type McxStatusView,
 } from "@/lib/mcxModel";
-import { useMcxAlerts, useMcxStatus } from "@/lib/mcxApi";
+import { useMcxAlerts, useMcxPaperTrades, useMcxStatus } from "@/lib/mcxApi";
+import { McxAutomationControls } from "./McxAutomationControls";
+import { McxPaperPerformance } from "./McxPaperPerformance";
 import { registerMcxPushNotifications, supportsMcxPush } from "@/lib/pushNotifications";
 import { DASH } from "@/lib/format";
 import { Spacing, Type, useColors, type AppColors } from "@/lib/theme";
@@ -187,6 +189,7 @@ export function AutoMcxScreen() {
   const c = useColors();
   const statusQuery = useMcxStatus();
   const alertsQuery = useMcxAlerts();
+  const paperTradesQuery = useMcxPaperTrades();
   const [now, setNow] = useState(Date.now);
   const [pulling, setPulling] = useState(false);
   const [showAllAlerts, setShowAllAlerts] = useState(false);
@@ -204,7 +207,7 @@ export function AutoMcxScreen() {
   const refresh = () => {
     setPulling(true);
     setNow(Date.now());
-    void Promise.all([statusQuery.refetch(), alertsQuery.refetch()]).finally(() => {
+    void Promise.all([statusQuery.refetch(), alertsQuery.refetch(), paperTradesQuery.refetch()]).finally(() => {
       setNow(Date.now());
       setPulling(false);
     });
@@ -254,7 +257,7 @@ export function AutoMcxScreen() {
               {status.mode === "LIVE" ? "Warning: server reports LIVE mode" : "Signal engine reports OFF"}
             </Text>
             <Text style={{ color: c.soft, fontSize: 12, lineHeight: 18, marginTop: 5 }}>
-              {status.mode === "LIVE" ? "Hiding execution controls does not switch off the backend. Verify its state independently before entering any manual trade." : "A manual call is not verified while the strategy engine is OFF. Check the server before relying on alerts."}
+              {status.mode === "LIVE" ? "The backend reports live automation. Do not assume manual-only execution; verify any existing orders and positions in Upstox." : "A manual call is not verified while the strategy engine is OFF. Check the server before relying on alerts."}
             </Text>
           </Card>
         ) : status.connected && !status.armed ? (
@@ -263,11 +266,21 @@ export function AutoMcxScreen() {
           </Card>
         ) : null}
 
+        <McxAutomationControls status={status} />
+
         {pending ? (
           <View style={{ gap: 14 }}><Skeleton height={220} /><Skeleton height={220} /></View>
         ) : (
           status.ideas.map((idea) => <SignalCard key={idea.symbol} idea={idea} status={status} now={now} />)
         )}
+
+        <McxPaperPerformance
+          trades={paperTradesQuery.data}
+          pending={paperTradesQuery.isPending}
+          failed={paperTradesQuery.isError}
+          updatedAt={paperTradesQuery.dataUpdatedAt}
+          now={now}
+        />
 
         <Card flat style={{ padding: 15, gap: 9 }}>
           <View style={styles.row}>

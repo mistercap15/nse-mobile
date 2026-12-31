@@ -6,6 +6,7 @@ import {
   normalizeStatus,
   normalizeMcxAlerts,
   normalizeTrades,
+  normalizePaperLedger,
   type McxMode,
   type McxAlert,
   type McxStatusView,
@@ -24,6 +25,7 @@ export const MCX_BASE = (process.env.EXPO_PUBLIC_MCX_URL || "").replace(/\/+$/, 
 export const mcxKeys = {
   status: ["mcx", "status"] as const,
   trades: ["mcx", "trades"] as const,
+  paperTrades: ["mcx", "paper-trades"] as const,
   alerts: ["mcx", "alerts"] as const,
 };
 
@@ -118,8 +120,14 @@ export async function setMcxArmed(armed: boolean): Promise<unknown> {
   return mcxRequest("/api/mcx/arm", { method: "POST", body: { armed } });
 }
 
-export async function killMcx(): Promise<unknown> {
-  return mcxRequest("/api/mcx/kill", { method: "POST", body: { confirm: true } });
+export async function killMcx(): Promise<void> {
+  // A timeout can mean the command actually reached the broker. Never
+  // retry this write through the fallback origin, or implicitly repeat it.
+  const result = await request<{ ok?: boolean }>("/api/mcx/kill", {
+    method: "POST", body: { confirm: true }, timeoutMs: 15_000,
+    ...(MCX_BASE ? { base: MCX_BASE, sendAuth: true } : {}),
+  });
+  if (result?.ok !== true) throw new Error("The server did not confirm receipt of the kill request.");
 }
 
 export function useMcxStatus(enabled = true) {
@@ -130,6 +138,24 @@ export function useMcxStatus(enabled = true) {
     retry: false,
     staleTime: 8_000,
     refetchInterval: enabled ? 12_000 : false,
+  });
+}
+
+export async function fetchMcxPaperTrades(): Promise<McxTrade[]> {
+  const body = await mcxRequest<unknown>("/api/mcx/trades", {
+    params: { symbol: "ALL", mode: "PAPER" },
+  });
+  return normalizePaperLedger(body);
+}
+
+export function useMcxPaperTrades(enabled = true) {
+  return useQuery({
+    queryKey: mcxKeys.paperTrades,
+    queryFn: fetchMcxPaperTrades,
+    enabled,
+    retry: false,
+    staleTime: 15_000,
+    refetchInterval: enabled ? 20_000 : false,
   });
 }
 
@@ -150,6 +176,7 @@ function useInvalidateMcx() {
     Promise.all([
       qc.invalidateQueries({ queryKey: mcxKeys.status }),
       qc.invalidateQueries({ queryKey: mcxKeys.trades }),
+      qc.invalidateQueries({ queryKey: mcxKeys.paperTrades }),
     ]);
 }
 
@@ -174,6 +201,7 @@ export function useMcxKill() {
   const invalidate = useInvalidateMcx();
   return useMutation({
     mutationFn: () => killMcx(),
-    onSuccess: () => invalidate(),
+    retry: false,
+    onSettled: () => invalidate(),
   });
 }

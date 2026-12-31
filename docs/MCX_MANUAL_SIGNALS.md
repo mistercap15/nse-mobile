@@ -1,10 +1,22 @@
 # MCX manual signals
 
-BullDesk's MCX route is now a read-only strategy dashboard. It does not place,
-modify or cancel exchange orders, connect a trading token, or change engine mode
-or arming. The existing paper strategy must remain running (PAPER mode); hiding
-the controls has not changed the deployed engine configuration. A reported LIVE
-or OFF mode is an explicit warning, not an active manual call.
+BullDesk's MCX route prioritizes read-only manual trade calls and alerts.
+The separately labelled automation section keeps the dedicated Upstox trading
+login and emergency kill switch available for a later live phase. Opening the
+screen does not connect a trading token, change the engine mode, arm a bot or
+send an exchange order. The existing paper strategy must remain running
+(PAPER mode); this release has not changed the deployed engine configuration.
+A reported LIVE or OFF mode is an explicit warning, not an active manual call.
+
+The kill switch requires a reported LIVE mode and explicit native confirmation.
+It remains disabled in PAPER/OFF so the simulator isn't stopped inadvertently.
+The server may affect other MCX orders/positions, and acceptance does not prove
+orders were cancelled or positions flattened. Verify directly in Upstox.
+A kill is sent only once, with no fallback/retry; results are unverified after
+a timeout. The server's existing kill behavior still needs live safety review.
+LIVE activation and arming controls remain out of this release. Reconnecting
+the trading token while LIVE requires an additional confirmation because it
+could resume an already armed engine.
 
 ## Signal semantics
 
@@ -27,8 +39,19 @@ or OFF mode is an explicit warning, not an active manual call.
   independent proof of fresh candle data). An upcoming plan and a stale
   pre-entry plan are explicitly labelled reference-only.
 
+## Paper performance
+
+The dashboard retrieves the dedicated PAPER ledger via
+`GET /api/mcx/trades?symbol=ALL&mode=PAPER` regardless of engine mode. It shows
+today's IST net P&L, cumulative net P&L, closed trade count, win rate and
+individual simulated fills with modelled costs and exit reasons. The user can
+filter by metal. LIVE records and unclosed trades are excluded. Null P&L or
+unknown session dates make affected totals unavailable, not invented zeroes;
+a successful empty ledger is zero. Failed refreshes are identified as stale.
+
 No performance or position P&L is represented as the user's real trade result.
-The strategy models one intraday trade per symbol, not actual holdings.
+The strategy models one intraday trade per symbol, not actual holdings; compare
+with the user's actual Upstox fills and costs separately.
 
 ## Push alerts
 
