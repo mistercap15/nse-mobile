@@ -170,7 +170,7 @@ function Gate() {
           <Stack.Screen name="research/backtest" options={{ title: "Backtest" }} />
           <Stack.Screen name="market-briefs/index" options={{ title: "Market Briefs" }} />
           <Stack.Screen name="market-briefs/[id]" options={{ title: "Briefing" }} />
-          <Stack.Screen name="mcx" options={{ title: "Auto MCX" }} />
+          <Stack.Screen name="mcx" options={{ title: "MCX Trade Calls" }} />
         </Stack>
       ) : (
         <LoginScreen onAuthenticated={handleAuthed} />

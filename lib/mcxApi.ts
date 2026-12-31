@@ -4,8 +4,10 @@ import {
   emptyStatus,
   isUnconfiguredStatus,
   normalizeStatus,
+  normalizeMcxAlerts,
   normalizeTrades,
   type McxMode,
+  type McxAlert,
   type McxStatusView,
   type McxTrade,
   type McxTradesResponse,
@@ -17,13 +19,12 @@ import {
 // stays up with a waiting banner instead of throwing.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const MINUTE = 60_000;
-
 export const MCX_BASE = (process.env.EXPO_PUBLIC_MCX_URL || "").replace(/\/+$/, "");
 
 export const mcxKeys = {
   status: ["mcx", "status"] as const,
   trades: ["mcx", "trades"] as const,
+  alerts: ["mcx", "alerts"] as const,
 };
 
 function waitingReason(error: unknown): string {
@@ -87,6 +88,23 @@ export async function fetchMcxTrades(): Promise<McxTrade[]> {
   } catch {
     return [];
   }
+}
+
+/** Read-only history of notifications already emitted by the server. */
+export async function fetchMcxAlerts(): Promise<McxAlert[]> {
+  const body = await request<unknown>("/api/mcx/alerts", { params: { limit: 20 }, timeoutMs: 15_000 });
+  return normalizeMcxAlerts(body);
+}
+
+export function useMcxAlerts(enabled = true) {
+  return useQuery({
+    queryKey: mcxKeys.alerts,
+    queryFn: fetchMcxAlerts,
+    enabled,
+    retry: false,
+    staleTime: 8_000,
+    refetchInterval: enabled ? 15_000 : false,
+  });
 }
 
 export async function setMcxMode(mode: McxMode, confirmLive = false): Promise<unknown> {

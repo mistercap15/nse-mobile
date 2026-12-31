@@ -8,7 +8,7 @@ import { pct } from "@/lib/format";
 import { paperProgress, paperR, paperWinRatePct } from "@/lib/papertest";
 import { paperFraction, type TodayAction, type TodaySetup } from "@/lib/today";
 import { Spacing, Type, useColors, useIsDark, useReducedMotion, type AppColors } from "@/lib/theme";
-import type { McxIdea } from "@/lib/mcxModel";
+import { manualMcxCall, symbolLabel, type McxStatusView } from "@/lib/mcxModel";
 
 export interface PlaybookRow {
   symbol: string;
@@ -62,60 +62,48 @@ function Module({
 
 export function AutoMcxSection({
   pending,
-  mode,
-  armed,
-  connected,
-  todayPnl,
-  ideas,
+  status,
+  now,
   onPress,
 }: {
   pending: boolean;
-  mode: string | null;
-  armed: boolean | null;
-  connected: boolean;
-  todayPnl: number | null;
-  ideas?: McxIdea[] | null;
+  status: McxStatusView | null;
+  now: number;
   onPress: () => void;
 }) {
   const c = useColors();
-  const isDark = useIsDark();
-  const amber = isDark ? "#F59E0B" : "#D97706";
-  const status = !connected ? "WAITING" : `${mode ?? "PAPER"} · ${armed ? "ARMED" : "DISARMED"}`;
   return (
-    <Module onPress={onPress} label="Auto MCX">
-      <View style={{ borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.card }}>
-        <View style={{ height: 3, backgroundColor: amber }} />
-        <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, backgroundColor: isDark ? "rgba(245,158,11,0.08)" : "rgba(217,119,6,0.06)" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: armed ? amber : c.dim }} />
-            <Text style={{ color: amber, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 }}>COMMODITIES COCKPIT</Text>
-            <View style={{ flex: 1 }} />
-            <Text style={{ color: c.soft, fontSize: 10, fontWeight: "800", ...Type.numeric }}>{status}</Text>
-          </View>
-          {pending ? (
-            <Skeleton height={28} style={{ marginTop: 16 }} />
-          ) : (
-            <Text style={{ color: todayPnl == null ? c.text : todayPnl >= 0 ? c.bullBright : c.bearBright, fontSize: 28, fontWeight: "800", marginTop: 14, letterSpacing: -0.8, ...Type.numeric }}>
-              {todayPnl == null ? "—" : `${todayPnl >= 0 ? "+" : ""}₹${Math.round(todayPnl).toLocaleString("en-IN")}`}
-            </Text>
-          )}
-          <View style={{ flexDirection: "row", marginTop: 16, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 14 }}>
-            {(ideas ?? []).slice(0, 2).map((idea, i) => (
-              <View key={idea.symbol} style={{ flex: 1, paddingLeft: i ? 16 : 0, paddingRight: i ? 0 : 12, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }}>
-                <Text style={{ color: c.dim, fontSize: 9, fontWeight: "800", letterSpacing: 0.7 }}>{idea.symbol === "GOLDM" ? "GOLD MINI" : "SILVER MINI"}</Text>
-                <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", marginTop: 6, ...Type.numeric }}>
-                  {idea.ltp == null ? "—" : idea.ltp.toLocaleString("en-IN")}
-                </Text>
-                <Text style={{ color: c.soft, fontSize: 11, marginTop: 4, ...Type.numeric }}>
-                  {idea.trigger_price == null ? idea.status : `Trigger ${idea.trigger_price.toLocaleString("en-IN")}`}
-                </Text>
-              </View>
-            ))}
-            {!ideas?.length ? (
-              <Text style={{ color: c.dim, fontSize: 12 }}>Gold Mini · Silver Mini · T2-B1</Text>
-            ) : null}
-          </View>
+    <Module onPress={onPress} label="MCX trade calls">
+      <View style={{ borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: 16 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 }}>
+          <Text style={{ color: c.text, fontSize: 17, fontWeight: "800", flex: 1 }}>MCX trade calls</Text>
+          <Text style={{ color: c.accent, fontSize: 11, fontWeight: "800" }}>MANUAL</Text>
         </View>
+        {pending ? <Skeleton height={48} /> : status?.connected ? (
+          <>
+            {status.mode !== "PAPER" ? (
+              <Text style={{ color: status.mode === "LIVE" ? c.red : c.amber, fontSize: 12, fontWeight: "700", marginBottom: 8 }}>
+                {status.mode === "LIVE" ? "Warning: backend reports LIVE mode" : "Signal engine is OFF"}
+              </Text>
+            ) : null}
+            {status.ideas.map((idea, i) => {
+              const call = manualMcxCall(status, idea, now);
+              const tint = call.stage === "CONFIRMED" ? c.green : call.stage === "TRACKING" || call.stage === "BREAKEVEN" ? c.accent : c.soft;
+              return (
+                <View key={idea.symbol} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
+                  <Text style={{ color: c.text, fontSize: 13, fontWeight: "700", flex: 1 }}>{symbolLabel(idea.symbol)}</Text>
+                  <View style={{ alignItems: "flex-end", flex: 1 }}>
+                    <Text style={{ color: tint, fontSize: 12, fontWeight: "700", textAlign: "right" }}>{call.label}</Text>
+                    {call.side && call.referenceEntry != null ? (
+                      <Text style={{ color: c.dim, fontSize: 11, marginTop: 3, ...Type.numeric }}>{call.side} · {call.referenceEntry.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</Text>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+          </>
+        ) : <Text style={{ color: c.dim, fontSize: 12 }}>Waiting for the MCX signal feed.</Text>}
+        <Text style={{ color: c.accent, fontSize: 12, fontWeight: "700", marginTop: 8 }}>View entry levels & alerts →</Text>
       </View>
     </Module>
   );

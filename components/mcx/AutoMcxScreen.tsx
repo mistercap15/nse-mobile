@@ -1,641 +1,317 @@
-import React, { useMemo, useState } from "react";
-import {
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from "react-native";
+import React, { useEffect, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Card, Skeleton } from "@/components/ui";
 import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Label,
-  SectionHeader,
-  TrackSelector,
-  UnderlineTabBar,
-  SkeletonScreen,
-  StatCard,
-  StatRow,
-} from "@/components/ui";
-import {
-  STRATEGY_RULES,
-  biasLabel,
-  exitReasonLabel,
-  filterTrades,
-  liveBlockers,
-  statusLabel,
+  emptyStatus,
+  isMcxWorkerFresh,
+  manualMcxCall,
+  manualMcxQuoteLevels,
+  mcxAlertLabel,
   symbolLabel,
+  type McxAlert,
   type McxIdea,
-  type McxLedgerFilter,
-  type McxMode,
+  type McxManualStage,
+  type McxManualCall,
   type McxStatusView,
-  type McxTrade,
 } from "@/lib/mcxModel";
-import { useMcxArm, useMcxKill, useMcxMode, useMcxStatus, useMcxTrades } from "@/lib/mcxApi";
-import { useMcxUpstoxConnect } from "@/lib/useMcxUpstoxConnect";
-import { DASH, num, rupees } from "@/lib/format";
-import { TriggerBar } from "@/components/visuals";
-import {
-  Radius,
-  Spacing,
-  Type,
-  deltaColor,
-  hairline,
-  useColors,
-  useIsDark,
-  type AppColors,
-} from "@/lib/theme";
+import { useMcxAlerts, useMcxStatus } from "@/lib/mcxApi";
+import { registerMcxPushNotifications, supportsMcxPush } from "@/lib/pushNotifications";
+import { DASH } from "@/lib/format";
+import { Spacing, Type, useColors, type AppColors } from "@/lib/theme";
 
-const MODE_OPTIONS: { value: McxMode; label: string }[] = [
-  { value: "OFF", label: "OFF" },
-  { value: "PAPER", label: "PAPER" },
-  { value: "LIVE", label: "LIVE" },
-];
-
-const LEDGER_FILTERS: { value: McxLedgerFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "gold", label: "Gold Mini" },
-  { value: "silver", label: "Silver Mini" },
-  { value: "paper", label: "Paper" },
-  { value: "live", label: "Live" },
-];
-
-function biasColor(c: AppColors, bias: McxIdea["bias"]): string {
-  if (bias === "LONG") return c.green;
-  if (bias === "SHORT") return c.red;
-  return c.dim;
+function price(value: number | null): string {
+  return value == null ? DASH : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
 
-function ideaStatusColor(c: AppColors, status: McxIdea["status"]): string {
-  if (status === "OPEN") return c.green;
-  if (status === "BE_LOCKED") return c.accent;
-  if (status === "CLOSED") return c.soft;
-  if (status === "NO_TRADE") return c.dim;
-  return c.amber;
-}
-
-function modeColor(c: AppColors, mode: McxMode): string {
-  if (mode === "LIVE") return c.red;
-  if (mode === "PAPER") return c.amber;
-  return c.dim;
-}
-
-function price(n: number | null | undefined): string {
-  return n == null ? DASH : num(n, n >= 1000 ? 0 : 1);
-}
-
-function stamp(value: string | null | undefined): string {
+function stamp(value: string | null): string {
   if (!value) return DASH;
+  // A timezone-less server timestamp is shown as supplied, not interpreted
+  // as the phone timezone or claimed to be IST.
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("en-IN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short" });
+  return date.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "short",
+    hour: "2-digit", minute: "2-digit", hour12: true,
+  }) + " IST";
 }
 
-function Level({ label, value, color }: { label: string; value: string; color: string }) {
+function sessionLabel(value: string | null): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Session not available";
+  return new Date(value + "T12:00:00+05:30").toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", year: "numeric",
+  });
+}
+
+function stageColor(c: AppColors, stage: McxManualStage): string {
+  switch (stage) {
+    case "CONFIRMED": return c.green;
+    case "TRACKING":
+    case "BREAKEVEN": return c.accent;
+    case "WAITING":
+    case "UPCOMING":
+    case "STALE": return c.amber;
+    default: return c.soft;
+  }
+}
+
+function PriceCell({ label, value, color, large }: { label: string; value: number | null; color: string; large?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flex: 1, minWidth: 0 }}>
-      <Text style={{ color: c.dim, fontSize: 8.5, letterSpacing: 0.5 }}>{label.toUpperCase()}</Text>
-      <Text numberOfLines={1} style={{ color, fontSize: 13.5, fontWeight: "800", marginTop: 3, ...Type.numeric }}>
-        {value}
+    <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+      <Text style={{ color: c.soft, fontSize: 11, fontWeight: "600" }}>{label}</Text>
+      <Text adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.72} style={{ color, fontWeight: "800", fontSize: large ? 26 : 20, ...Type.numeric }}>
+        {price(value)}
       </Text>
     </View>
   );
 }
 
-function ConfirmModal({
-  visible,
-  title,
-  body,
-  confirmLabel,
-  confirmDisabled,
-  loading,
-  danger,
-  onCancel,
-  onConfirm,
-  children,
-}: {
-  visible: boolean;
-  title: string;
-  body: string;
-  confirmLabel: string;
-  confirmDisabled?: boolean;
-  loading?: boolean;
-  danger?: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-  children?: React.ReactNode;
-}) {
+function EntryCalculator({ call, atr }: { call: McxManualCall; atr: number | null }) {
   const c = useColors();
+  const [quote, setQuote] = useState("");
+  const hasQuote = /^\d+(?:\.\d+)?$/.test(quote.trim());
+  const levels = hasQuote ? manualMcxQuoteLevels(call, atr, Number(quote)) : null;
+  if (atr == null || atr <= 0) return null;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.modalScrim}>
-        <Card style={{ padding: Spacing.lg, width: "100%", maxWidth: 420 }}>
-          <Text style={{ color: c.text, fontSize: 18, fontWeight: "800" }}>{title}</Text>
-          <Text style={{ color: c.soft, fontSize: 13, lineHeight: 19, marginTop: Spacing.sm }}>{body}</Text>
-          {children}
-          <View style={{ flexDirection: "row", gap: Spacing.sm, marginTop: Spacing.lg }}>
-            <Button label="Cancel" variant="ghost" onPress={onCancel} style={{ flex: 1 }} />
-            <Button
-              label={confirmLabel}
-              variant={danger ? "danger" : "primary"}
-              onPress={onConfirm}
-              disabled={confirmDisabled}
-              loading={loading}
-              style={{ flex: 1 }}
-            />
+    <View style={{ backgroundColor: c.surface, borderRadius: 10, padding: 12, gap: 10 }}>
+      <Text style={{ color: c.text, fontSize: 13, fontWeight: "700" }}>Check entry price</Text>
+      <TextInput
+        accessibilityLabel="Current broker entry price"
+        placeholder="Enter current broker quote"
+        placeholderTextColor={c.dim}
+        value={quote}
+        onChangeText={setQuote}
+        keyboardType="decimal-pad"
+        maxLength={16}
+        style={{ backgroundColor: c.card, color: c.text, borderWidth: 1, borderColor: c.borderStrong, borderRadius: 8, padding: 11, fontSize: 15, ...Type.numeric }}
+      />
+      {quote.trim() && !levels ? (
+        <Text style={{ color: c.red, fontSize: 12, lineHeight: 18 }}>Price is outside the positive-risk / one-ATR limit. This quote does not meet the strategy risk rule.</Text>
+      ) : levels ? (
+        <>
+          <View style={styles.row}>
+            <PriceCell label="Calculated target" value={levels.target} color={c.green} />
+            <PriceCell label="Move SL at" value={levels.breakeven} color={c.accent} />
           </View>
-        </Card>
-      </View>
-    </Modal>
+          <Text style={{ color: c.dim, fontSize: 11, lineHeight: 16 }}>Risk: {price(levels.risk)} points. Calculation only; verify timing, actual fill and allowed price ticks in your broker.</Text>
+        </>
+      ) : null}
+    </View>
   );
 }
 
-function WaitingBanner({ reason }: { reason: string }) {
+function SignalCard({ idea, status, now }: { idea: McxIdea; status: McxStatusView; now: number }) {
   const c = useColors();
+  const call = manualMcxCall(status, idea, now);
+  const tint = stageColor(c, call.stage);
+  const sideColor = call.side === "BUY" ? c.green : c.red;
+  const tracking = call.stage === "TRACKING" || call.stage === "BREAKEVEN";
+  const confirmed = call.stage === "CONFIRMED";
+  const showRiskRule = call.showLevels && !tracking;
   return (
-    <Card tint={c.amber} style={{ padding: Spacing.md, marginBottom: Spacing.md }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Ionicons name="cloud-offline-outline" size={16} color={c.amber} />
-        <Text style={{ color: c.amber, fontSize: 13, fontWeight: "800" }}>Waiting for Droplet connection</Text>
-      </View>
-      <Text style={{ color: c.soft, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
-        {reason === "Waiting for Droplet connection"
-          ? "The Auto MCX host is not answering yet. Strategy rules and an empty ledger stay on screen until it comes up."
-          : reason}
-      </Text>
-    </Card>
-  );
-}
-
-function IdeaCard({ idea }: { idea: McxIdea }) {
-  const c = useColors();
-  const isDark = useIsDark();
-  const tint = biasColor(c, idea.bias);
-  const pos = idea.open_position;
-
-  return (
-    <Card stripe={tint} style={{ padding: 18, paddingLeft: 20, paddingBottom: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: Spacing.sm }}>
+    <Card flat style={{ padding: 16, gap: 14 }}>
+      <View style={styles.row}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: "800" }}>{symbolLabel(idea.symbol)}</Text>
-          <Text numberOfLines={1} style={{ color: c.dim, fontSize: 11, marginTop: 3 }}>
-            {idea.contract ?? `${idea.symbol} contract pending`}
+          <Text style={{ color: c.text, fontSize: 19, fontWeight: "800" }}>{symbolLabel(idea.symbol)}</Text>
+          <Text style={{ color: c.soft, fontSize: 12, marginTop: 4 }}>
+            {idea.symbol}{idea.contract ? ` · ${idea.contract}` : ""}
           </Text>
         </View>
-        <Badge text={biasLabel(idea.bias)} color={tint} small />
-        <Badge text={statusLabel(idea.status)} color={ideaStatusColor(c, idea.status)} small />
-      </View>
-
-      <View style={[styles.levels, { borderTopColor: hairline(c, isDark) }]}>
-        <Level label="Trigger" value={price(idea.trigger_price)} color={c.text} />
-        <Level label="Stop" value={price(idea.stop_price)} color={c.red} />
-        <Level label="1.5R BE" value={price(idea.be_price)} color={c.accent} />
-      </View>
-      <View style={[styles.levels, { borderTopColor: hairline(c, isDark), marginTop: Spacing.sm, paddingTop: Spacing.sm }]}>
-        <Level label="2.5R Target" value={price(idea.target_price)} color={c.green} />
-        <Level label="LTP" value={price(idea.ltp)} color={c.text} />
-        <Level label="ATR 14" value={price(idea.atr14)} color={c.soft} />
-      </View>
-      {idea.ltp != null && idea.trigger_price != null && idea.trigger_price !== 0 ? (
-        <View style={{ marginTop: Spacing.sm }}>
-          <TriggerBar
-            pct={Math.max(0, Math.min(100, (1 - Math.abs(idea.ltp - idea.trigger_price) / Math.max(Math.abs(idea.trigger_price), 1)) * 100))}
-            from={`LTP ${price(idea.ltp)}`}
-            to={`Trigger ${price(idea.trigger_price)}`}
-          />
-        </View>
-      ) : null}
-
-      {pos ? (
-        <View style={[styles.position, { borderTopColor: hairline(c, isDark), backgroundColor: c.surface }]}>
-          <Text style={{ color: c.dim, fontSize: 9.5, fontWeight: "700", letterSpacing: 0.6 }}>OPEN POSITION</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8 }}>
-            <Level label="Entry" value={price(pos.entry_price)} color={c.text} />
-            <Level label="Stop now" value={price(pos.stop_price)} color={c.red} />
-            <Level
-              label="Unrealized"
-              value={pos.unrealized_pnl == null ? DASH : rupees(pos.unrealized_pnl)}
-              color={deltaColor(c, pos.unrealized_pnl)}
-            />
+        {call.side ? (
+          <View style={{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 8, backgroundColor: call.side === "BUY" ? c.greenBg : c.redBg }}>
+            <Text style={{ color: sideColor, fontSize: 14, fontWeight: "800" }}>{call.side}</Text>
           </View>
-          <Text style={{ color: pos.be_locked ? c.accent : c.dim, fontSize: 11, marginTop: 8, fontWeight: "700" }}>
-            {pos.be_locked ? "Breakeven locked" : "Breakeven not locked yet"}
-            {pos.lots != null ? ` · ${pos.lots} lot${pos.lots === 1 ? "" : "s"}` : ""}
-            {pos.side ? ` · ${pos.side}` : ""}
-          </Text>
+        ) : null}
+      </View>
+
+      <View style={[styles.stateBox, { backgroundColor: `${tint}14`, borderColor: `${tint}35` }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+          <Ionicons name={confirmed ? "checkmark-circle-outline" : tracking ? "pulse-outline" : "time-outline"} size={18} color={tint} />
+          <Text style={{ flex: 1, color: tint, fontSize: 14, fontWeight: "800" }}>{call.label}</Text>
         </View>
-      ) : null}
-    </Card>
-  );
-}
-
-function TradeCard({ trade }: { trade: McxTrade }) {
-  const c = useColors();
-  const sideTint = String(trade.side).toUpperCase() === "SHORT" ? c.red : c.green;
-  return (
-    <Card style={{ padding: 16 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={{ color: c.text, fontSize: 14, fontWeight: "800", flex: 1 }} numberOfLines={1}>
-          {trade.contract ?? symbolLabel(String(trade.symbol))}
-        </Text>
-        <Badge text={String(trade.side).toUpperCase()} color={sideTint} small />
-        <Badge text={trade.mode} color={trade.mode === "LIVE" ? c.red : c.amber} small />
+        <Text style={{ color: c.soft, fontSize: 12, lineHeight: 18, marginTop: 6 }}>{call.detail}</Text>
       </View>
-      <Text style={{ color: c.dim, fontSize: 11, marginTop: 4 }}>
-        {trade.session_date ?? stamp(trade.entered_at)} · {exitReasonLabel(trade.exit_reason)}
-      </Text>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: Spacing.sm, gap: 8 }}>
-        <Text style={{ color: c.soft, fontSize: 12, ...Type.numeric }}>
-          {price(trade.entry_price)} → {price(trade.exit_price)}
-        </Text>
-        <Text style={{ color: deltaColor(c, trade.net_pnl), fontSize: 13, fontWeight: "800", ...Type.numeric }}>
-          {trade.net_pnl == null ? DASH : rupees(trade.net_pnl)}
-        </Text>
-      </View>
-    </Card>
-  );
-}
 
-function StatusCard({
-  status,
-  lastUpdated,
-  busy,
-  onMode,
-  onArm,
-  onConnect,
-  connecting,
-  connectError,
-}: {
-  status: McxStatusView;
-  lastUpdated: string;
-  busy: boolean;
-  onMode: (mode: McxMode) => void;
-  onArm: (armed: boolean) => void;
-  onConnect: () => void;
-  connecting: boolean;
-  connectError: string | null;
-}) {
-  const c = useColors();
-  const token = status.upstox_token;
-  const tokenOk = token.connected;
-  const tokenTint = tokenOk ? c.green : c.amber;
-
-  return (
-    <Card tint={modeColor(c, status.mode)} style={{ padding: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <View>
-          <Label>Execution</Label>
-          <Text style={{ color: c.text, fontSize: 18, fontWeight: "800", marginTop: 4 }}>
-            {status.mode}
-            <Text style={{ color: c.dim, fontSize: 12, fontWeight: "700" }}>
-              {status.armed ? " · armed" : " · disarmed"}
+      {call.showLevels ? (
+        <>
+          <View style={[styles.priceRow, { borderBottomColor: c.border }]}>
+            <PriceCell label={tracking ? "Strategy entry" : "Breakout level"} value={call.referenceEntry} color={c.text} large />
+            <PriceCell label={tracking ? "Strategy stop" : "Stop loss"} value={call.stop} color={c.red} large />
+          </View>
+          <View style={styles.row}>
+            <PriceCell label={tracking ? "Strategy target" : "Target · estimate"} value={call.target} color={c.green} />
+            <PriceCell label={tracking ? "Breakeven trigger" : "Move SL at · estimate"} value={call.breakeven} color={c.accent} />
+          </View>
+          {showRiskRule ? (
+            <Text style={{ color: c.dim, fontSize: 11, lineHeight: 16 }}>
+              Target and breakeven are estimates from the breakout level. The strategy recalculates them from entry; entry-to-stop risk must be positive and no more than one daily ATR.
+              {idea.atr14 != null && idea.atr14 > 0 ? ` (ATR: ${price(idea.atr14)})` : ""}
             </Text>
-          </Text>
-        </View>
-        <Badge text={status.live_ready ? "LIVE READY" : "PAPER WEEK"} color={status.live_ready ? c.green : c.amber} small />
-      </View>
-
-      <View style={{ marginTop: Spacing.md }}>
-        <TrackSelector<McxMode> value={status.mode} onChange={onMode} options={MODE_OPTIONS} />
-      </View>
-
-      <View style={styles.armRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 13, fontWeight: "700" }}>Armed</Text>
-          <Text style={{ color: c.dim, fontSize: 11, marginTop: 2 }}>
-            {status.armed ? "The engine may take the next trigger." : "Signals stay visible; no new entries."}
-          </Text>
-        </View>
-        <Switch
-          value={status.armed}
-          onValueChange={onArm}
-          disabled={busy || !status.connected}
-          trackColor={{ false: c.muted, true: c.accent }}
-          thumbColor={c.card}
-        />
-      </View>
-
-      <Text style={{ color: c.dim, fontSize: 11, marginTop: Spacing.sm }}>Last updated {lastUpdated}</Text>
-
-      <View style={[styles.tokenRow, { borderTopColor: c.border }]}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: c.soft, fontSize: 12, fontWeight: "700" }}>Daily Upstox token</Text>
-          <Text style={{ color: tokenTint, fontSize: 11, marginTop: 3, fontWeight: "700" }}>
-            {tokenOk ? "Active" : "Expired or missing"}
-            {token.expires_at ? ` · ${stamp(token.expires_at)}` : ""}
-          </Text>
-          <Text style={{ color: c.dim, fontSize: 10.5, marginTop: 3 }}>
-            MCX orders {token.mcx_orders_enabled ? "enabled" : "not enabled"}
-          </Text>
-          {connectError ? (
-            <Text style={{ color: c.red, fontSize: 11, marginTop: 4 }}>{connectError}</Text>
           ) : null}
-        </View>
-        <Button
-          label={connecting ? "Connecting…" : "Connect Upstox"}
-          onPress={onConnect}
-          loading={connecting}
-        />
-      </View>
+          {confirmed ? <EntryCalculator key={`${status.session_date}-${idea.symbol}-${call.stop}`} call={call} atr={idea.atr14} /> : null}
+          {idea.ltp != null && idea.ltp > 0 ? (
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, paddingTop: 10 }}>
+              <Text style={{ color: c.dim, fontSize: 12, flex: 1 }}>Last server price (not live quote)</Text>
+              <Text style={{ color: c.text, fontSize: 13, fontWeight: "700", ...Type.numeric }}>{price(idea.ltp)}</Text>
+            </View>
+          ) : null}
+        </>
+      ) : null}
     </Card>
+  );
+}
+
+function AlertRow({ alert }: { alert: McxAlert }) {
+  const c = useColors();
+  const tint = alert.event === "ENTRY_TRIGGERED" ? c.green : alert.event === "EXIT_SIGNAL" ? c.red : c.accent;
+  return (
+    <View style={{ flexDirection: "row", gap: 10, paddingVertical: 12 }}>
+      <View style={{ width: 32, height: 32, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
+        <Ionicons name={alert.event === "EXIT_SIGNAL" ? "exit-outline" : "notifications-outline"} size={16} color={tint} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: c.text, fontSize: 13, fontWeight: "700" }}>
+          {alert.symbol ? `${symbolLabel(alert.symbol)} · ` : ""}{mcxAlertLabel(alert.event)}
+        </Text>
+        <Text style={{ color: c.dim, fontSize: 11, marginTop: 3 }}>{alert.timestamp ? stamp(alert.timestamp) : "Time not supplied"}</Text>
+        {alert.message ? <Text style={{ color: c.soft, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{alert.message}</Text> : null}
+      </View>
+    </View>
   );
 }
 
 export function AutoMcxScreen() {
   const c = useColors();
-  const statusQuery = useMcxStatus(true);
-  const tradesQuery = useMcxTrades(true);
-  const modeMut = useMcxMode();
-  const armMut = useMcxArm();
-  const killMut = useMcxKill();
-  const upstox = useMcxUpstoxConnect();
-
-  const [filter, setFilter] = useState<McxLedgerFilter>("all");
+  const statusQuery = useMcxStatus();
+  const alertsQuery = useMcxAlerts();
+  const [now, setNow] = useState(Date.now);
   const [pulling, setPulling] = useState(false);
-  const [liveOpen, setLiveOpen] = useState(false);
-  const [killOpen, setKillOpen] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const status = statusQuery.data;
-  const trades = tradesQuery.data;
-  const visibleTrades = useMemo(() => filterTrades(trades ?? [], filter), [trades, filter]);
-  const blockers = status ? liveBlockers(status) : ["The Droplet is not connected yet."];
-  const busy = modeMut.isPending || armMut.isPending || killMut.isPending;
-  const lastUpdated = statusQuery.dataUpdatedAt
-    ? stamp(new Date(statusQuery.dataUpdatedAt).toISOString())
-    : DASH;
-
+  const status = statusQuery.data ?? emptyStatus();
+  const fresh = isMcxWorkerFresh(status, now);
+  const alerts = alertsQuery.data ?? [];
+  const pending = statusQuery.isPending && !statusQuery.data;
   const refresh = () => {
     setPulling(true);
-    void Promise.all([statusQuery.refetch(), tradesQuery.refetch()]).finally(() => setPulling(false));
+    setNow(Date.now());
+    void Promise.all([statusQuery.refetch(), alertsQuery.refetch()]).finally(() => {
+      setNow(Date.now());
+      setPulling(false);
+    });
   };
-
-  const run = async (fn: () => Promise<unknown>) => {
-    setActionError(null);
+  const enableAlerts = async () => {
+    if (registering) return;
+    setRegistering(true);
+    setPushMessage(null);
     try {
-      await fn();
+      await registerMcxPushNotifications();
+      setPushMessage("Device registered. Delivery still depends on Android settings and the server.");
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "The MCX host rejected that action.");
+      setPushMessage(error instanceof Error ? error.message : "Device registration could not be verified.");
+    } finally {
+      setRegistering(false);
     }
   };
-
-  const onMode = (mode: McxMode) => {
-    if (!status || !status.connected || mode === status.mode) return;
-    if (mode === "LIVE") {
-      setLiveOpen(true);
-      return;
-    }
-    void run(() => modeMut.mutateAsync({ mode }));
-  };
-
-  if (!status && statusQuery.isPending) {
-    return (
-      <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
-        <View style={{ padding: Spacing.md }}>
-          <SkeletonScreen stats={3} />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (!status) {
-    return (
-      <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
-        <View style={{ padding: Spacing.md }}>
-          <SkeletonScreen stats={3} />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  const view = status;
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 18, paddingBottom: Spacing.xxl }}
+        contentContainerStyle={{ padding: 16, paddingBottom: Spacing.xxl, gap: 16 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.accent} />}
       >
-        {!view.connected ? <WaitingBanner reason={view.waitingReason ?? "Waiting for Droplet connection"} /> : null}
-
-        <View style={{ marginBottom: Spacing.lg, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: c.border }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Label>T2-B1 paper P&L</Label>
-            <Text style={{ color: view.mode === "LIVE" ? c.red : c.amber, fontSize: 10, fontWeight: "800", letterSpacing: 0.8 }}>
-              {view.mode}{view.armed ? " · ARMED" : " · DISARMED"}
+        <View style={{ gap: 5 }}>
+          <View style={styles.row}>
+            <Text style={{ color: c.text, fontSize: 24, fontWeight: "800", flex: 1 }}>Daily trade calls</Text>
+            <View style={{ borderRadius: 7, paddingVertical: 5, paddingHorizontal: 9, backgroundColor: c.accentBg }}>
+              <Text style={{ color: c.accent, fontWeight: "800", fontSize: 11 }}>MANUAL</Text>
+            </View>
+          </View>
+          <Text style={{ color: c.soft, fontSize: 13 }}>{sessionLabel(status.session_date)}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: fresh ? c.green : c.amber }} />
+            <Text style={{ color: c.dim, fontSize: 11, flex: 1 }}>
+              {pending ? "Fetching strategy feed…" : status.connected ? `Server check: ${stamp(status.last_tick_at)}${fresh ? "" : " · stale"}` : "Signal feed unavailable"}
             </Text>
           </View>
-          <Text style={{ color: deltaColor(c, view.summary.today_pnl), fontSize: 32, fontWeight: "800", letterSpacing: -1, marginTop: 6, ...Type.numeric }}>
-            {view.summary.today_pnl == null ? DASH : rupees(view.summary.today_pnl)}
-          </Text>
-          <Text style={{ color: c.soft, fontSize: 12, marginTop: 4, ...Type.numeric }}>
-            {view.summary.wins}W · {view.summary.losses}L
-            {view.summary.win_rate == null ? "" : ` · ${view.summary.win_rate.toFixed(0)}%`}
-          </Text>
-          <Text style={{ color: c.dim, fontSize: 10.5, marginTop: 8 }}>
-            Intraday only · BE @ 1.5R · Full exit 2.5R · Auto-flat 23:45 IST
-          </Text>
         </View>
 
-        <StatusCard
-          status={view}
-          lastUpdated={lastUpdated}
-          busy={busy}
-          onMode={onMode}
-          onArm={(armed) => void run(() => armMut.mutateAsync(armed))}
-          onConnect={() => void upstox.connect(view.upstox_token.login_url)}
-          connecting={upstox.connecting}
-          connectError={upstox.error}
-        />
-
-        {actionError ? (
-          <Card tint={c.red} style={{ padding: Spacing.md, marginTop: Spacing.md }}>
-            <Text style={{ color: c.red, fontSize: 12, lineHeight: 17 }}>{actionError}</Text>
+        {status.connected && status.mode !== "PAPER" ? (
+          <Card flat tint={status.mode === "LIVE" ? c.red : c.amber} style={{ padding: 13 }}>
+            <Text style={{ color: status.mode === "LIVE" ? c.red : c.amber, fontWeight: "800", fontSize: 13 }}>
+              {status.mode === "LIVE" ? "Warning: server reports LIVE mode" : "Signal engine reports OFF"}
+            </Text>
+            <Text style={{ color: c.soft, fontSize: 12, lineHeight: 18, marginTop: 5 }}>
+              {status.mode === "LIVE" ? "Hiding execution controls does not switch off the backend. Verify its state independently before entering any manual trade." : "A manual call is not verified while the strategy engine is OFF. Check the server before relying on alerts."}
+            </Text>
+          </Card>
+        ) : status.connected && !status.armed ? (
+          <Card flat tint={c.amber} style={{ padding: 12 }}>
+            <Text style={{ color: c.amber, fontSize: 12, fontWeight: "700" }}>Server disarmed · notification delivery not verified</Text>
           </Card>
         ) : null}
 
-        <SectionHeader icon="flash" title="Today's ideas" tint={c.amber} />
-        <View style={{ gap: 14 }}>
-          {view.ideas.map((idea) => (
-            <IdeaCard key={idea.symbol} idea={idea} />
-          ))}
-        </View>
+        {pending ? (
+          <View style={{ gap: 14 }}><Skeleton height={220} /><Skeleton height={220} /></View>
+        ) : (
+          status.ideas.map((idea) => <SignalCard key={idea.symbol} idea={idea} status={status} now={now} />)
+        )}
 
-        <SectionHeader icon="warning" title="Emergency" tint={c.red} />
-        <Card tint={c.red} style={{ padding: Spacing.md }}>
-          <Text style={{ color: c.text, fontSize: 14, fontWeight: "800" }}>Kill switch / flatten all</Text>
-          <Text style={{ color: c.soft, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
-            Disarms the engine and asks the host to flatten every open Gold Mini and Silver Mini position.
+        <Card flat style={{ padding: 15, gap: 9 }}>
+          <View style={styles.row}>
+            <Ionicons name="notifications-outline" color={c.accent} size={20} />
+            <Text style={{ color: c.text, fontSize: 15, fontWeight: "800", flex: 1 }}>Trade alerts</Text>
+            {supportsMcxPush ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Register trade alerts" onPress={() => void enableAlerts()} disabled={registering} style={{ paddingVertical: 9, paddingHorizontal: 7 }}>
+                <Text style={{ color: c.accent, fontWeight: "700", fontSize: 12 }}>{registering ? "Registering…" : "Enable / retry"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Text style={{ color: c.soft, fontSize: 12, lineHeight: 18 }}>
+            Plan ready means wait. An entry alert prompts you to check the confirmed setup; stop-to-breakeven and exit alerts refer to the strategy, not your actual broker orders.
           </Text>
-          <Button
-            label="Kill switch / flatten all"
-            variant="danger"
-            onPress={() => setKillOpen(true)}
-            disabled={!view.connected}
-            style={{ marginTop: Spacing.md }}
-          />
+          {pushMessage ? <Text accessibilityLiveRegion="polite" style={{ color: c.soft, fontSize: 12, lineHeight: 18 }}>{pushMessage}</Text> : null}
+          <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, marginTop: 2 }}>
+            {alertsQuery.isPending ? <Skeleton height={42} style={{ marginTop: 12 }} /> : alertsQuery.isError ? (
+              <Text style={{ color: c.dim, fontSize: 12, paddingTop: 12 }}>Alert history could not be loaded. Pull to refresh.</Text>
+            ) : alerts.length === 0 ? (
+              <Text style={{ color: c.dim, fontSize: 12, paddingTop: 12 }}>No recent MCX alerts returned.</Text>
+            ) : (
+              alerts.slice(0, showAllAlerts ? 20 : 4).map((alert, index) => (
+                <View key={alert.id} style={{ borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: c.border }}>
+                  <AlertRow alert={alert} />
+                </View>
+              ))
+            )}
+          </View>
+          {!alertsQuery.isError && alerts.length > 4 ? (
+            <Pressable accessibilityRole="button" onPress={() => setShowAllAlerts(!showAllAlerts)} style={{ paddingVertical: 10, alignItems: "center" }}>
+              <Text style={{ color: c.accent, fontSize: 13, fontWeight: "700" }}>{showAllAlerts ? "Show fewer alerts" : "Show all recent alerts"}</Text>
+            </Pressable>
+          ) : null}
         </Card>
-
-        <SectionHeader icon="stats-chart" title="Performance" tint={c.accent} />
-        <StatRow>
-          <StatCard
-            label="Net P&L"
-            value={view.summary.net_pnl == null ? DASH : rupees(view.summary.net_pnl)}
-            sub="after costs"
-            color={deltaColor(c, view.summary.net_pnl)}
-          />
-          <StatCard
-            label="Today"
-            value={view.summary.today_pnl == null ? DASH : rupees(view.summary.today_pnl)}
-            color={deltaColor(c, view.summary.today_pnl)}
-          />
-        </StatRow>
-        <View style={{ height: Spacing.sm }} />
-        <StatRow>
-          <StatCard
-            label="Win rate"
-            value={view.summary.win_rate == null ? DASH : `${view.summary.win_rate.toFixed(0)}%`}
-            sub={`${view.summary.wins}W · ${view.summary.losses}L`}
-          />
-          <StatCard label="Trades" value={String(view.summary.total_trades)} />
-        </StatRow>
-
-        <SectionHeader icon="albums" title="Trade ledger" />
-        <UnderlineTabBar<McxLedgerFilter> scroll value={filter} onChange={setFilter} options={LEDGER_FILTERS} />
-        <View style={{ gap: Spacing.sm, marginTop: Spacing.md }}>
-          {visibleTrades.length ? (
-            visibleTrades.map((trade) => <TradeCard key={trade.id} trade={trade} />)
-          ) : (
-            <EmptyState
-              emoji="📒"
-              title="No trades in this filter"
-              hint={
-                view.connected
-                  ? "Closed paper and live fills will land here after costs."
-                  : "The ledger stays empty until the Droplet publishes fills."
-              }
-            />
-          )}
-        </View>
-
-        <SectionHeader icon="book" title="Strategy rules" tint={c.purple} />
-        <Card style={{ padding: Spacing.md }}>
-          {STRATEGY_RULES.map((rule) => (
-            <View key={rule} style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
-              <Text style={{ color: c.accent, fontSize: 12, lineHeight: 17 }}>•</Text>
-              <Text style={{ color: c.soft, fontSize: 12, lineHeight: 17, flex: 1 }}>{rule}</Text>
-            </View>
-          ))}
-        </Card>
+        <Text style={{ color: c.dim, fontSize: 11, lineHeight: 17, paddingHorizontal: 2 }}>
+          T2-B1 · 15-minute close confirmation · next-candle entry · intraday only. Orders, stop changes and exits are managed by you in your broker. Prices are strategy references, not guaranteed fills.
+        </Text>
       </ScrollView>
-
-      <ConfirmModal
-        visible={liveOpen}
-        title="Switch to live trading?"
-        body="Live mode can send real MCX orders. Confirm only after a paper week and a fresh Upstox token."
-        confirmLabel="Go live"
-        confirmDisabled={blockers.length > 0}
-        loading={modeMut.isPending}
-        danger
-        onCancel={() => setLiveOpen(false)}
-        onConfirm={() => {
-          void (async () => {
-            setActionError(null);
-            try {
-              await modeMut.mutateAsync({ mode: "LIVE", confirmLive: true });
-              setLiveOpen(false);
-            } catch (error) {
-              setActionError(error instanceof Error ? error.message : "The MCX host rejected that action.");
-            }
-          })();
-        }}
-      >
-        <View style={{ marginTop: Spacing.md, gap: 6 }}>
-          <Text style={{ color: view.upstox_token.connected ? c.green : c.amber, fontSize: 12 }}>
-            Upstox token: {view.upstox_token.connected ? "connected" : "not connected"}
-          </Text>
-          <Text style={{ color: view.upstox_token.mcx_orders_enabled ? c.green : c.amber, fontSize: 12 }}>
-            MCX orders: {view.upstox_token.mcx_orders_enabled ? "enabled" : "not enabled"}
-          </Text>
-          <Text style={{ color: view.live_ready ? c.green : c.amber, fontSize: 12 }}>
-            Server live-ready: {view.live_ready ? "yes" : "no"}
-          </Text>
-          {blockers.map((line) => (
-            <Text key={line} style={{ color: c.red, fontSize: 12, lineHeight: 16 }}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      </ConfirmModal>
-
-      <ConfirmModal
-        visible={killOpen}
-        title="Flatten everything?"
-        body="This sends a confirmed kill to the host. Open positions are flattened and the engine is taken out of the market."
-        confirmLabel="Flatten all"
-        loading={killMut.isPending}
-        danger
-        onCancel={() => setKillOpen(false)}
-        onConfirm={() => {
-          void (async () => {
-            setActionError(null);
-            try {
-              await killMut.mutateAsync();
-              setKillOpen(false);
-            } catch (error) {
-              setActionError(error instanceof Error ? error.message : "The MCX host rejected that action.");
-            }
-          })();
-        }}
-      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  modalScrim: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.lg,
-  },
-  levels: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-  },
-  position: {
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderRadius: Radius.sm,
-  },
-  armRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-    marginTop: Spacing.md,
-  },
-  tokenRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-  },
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  stateBox: { borderWidth: 1, borderRadius: 10, padding: 12 },
+  priceRow: { flexDirection: "row", gap: 12, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
 });

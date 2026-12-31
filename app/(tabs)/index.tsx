@@ -253,11 +253,8 @@ export default function HomeScreen() {
     <AutoMcxSection
       key="mcx"
       pending={mcx.isPending && mcx.data == null}
-      mode={mcx.data?.mode ?? null}
-      armed={mcx.data?.armed ?? null}
-      connected={Boolean(mcx.data?.connected)}
-      todayPnl={mcx.data?.summary.today_pnl ?? null}
-      ideas={mcx.data?.ideas ?? null}
+      status={mcx.data ?? null}
+      now={now}
       onPress={() => go("/mcx")}
     />
   );

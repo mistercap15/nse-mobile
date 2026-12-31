@@ -6,7 +6,7 @@
 export type McxMode = "OFF" | "PAPER" | "LIVE";
 export type McxSymbol = "GOLDM" | "SILVERM";
 export type McxBias = "LONG" | "SHORT" | "NO_TRADE";
-export type McxIdeaStatus = "WAITING" | "OPEN" | "BE_LOCKED" | "CLOSED" | "NO_TRADE";
+export type McxIdeaStatus = "WAITING" | "TRIGGERED" | "OPEN" | "BE_LOCKED" | "CLOSED" | "NO_TRADE" | "TOO_LATE" | "NO_DATA" | "NOT_STARTED" | "UNAVAILABLE";
 export type McxTradeMode = "PAPER" | "LIVE";
 export type McxSide = "LONG" | "SHORT";
 export type McxLedgerFilter = "all" | "gold" | "silver" | "paper" | "live";
@@ -94,8 +94,9 @@ export const MCX_SYMBOLS: McxSymbol[] = ["GOLDM", "SILVERM"];
 
 export const STRATEGY_RULES = [
   "T2-B1 prior-day breakout on Gold Mini and Silver Mini.",
-  "Long above the prior-day high; short below the prior-day low.",
-  "Initial stop sits 0.35× ATR(14) from entry.",
+  "Wait for a completed 15-minute candle to close above the prior-day high (long) or below the prior-day low (short).",
+  "Entry reference is the next candle open; risk must be positive and no more than one daily ATR. No new entries after 21:00 IST.",
+  "Initial stop is 0.35× daily ATR(14) beyond the breakout level, not the entry.",
   "At 1.5R the stop locks to breakeven.",
   "Target is 2.5R. Anything still open is flattened at the session end.",
 ] as const;
@@ -157,11 +158,27 @@ function asBias(value: unknown): McxBias {
 }
 
 function asIdeaStatus(value: unknown): McxIdeaStatus {
-  const raw = String(value ?? "").toUpperCase().replace(/\s+/g, "_");
-  if (raw === "WAITING" || raw === "OPEN" || raw === "BE_LOCKED" || raw === "CLOSED" || raw === "NO_TRADE") {
-    return raw;
+  const raw = String(value ?? "").toUpperCase().replace(/[\s-]+/g, "_");
+  // The Python worker exposes watching/triggered/too_late/etc. Do not
+  // collapse a confirmed close or terminal state into a generic "waiting".
+  switch (raw) {
+    case "TRIGGERED":
+    case "SIGNAL_PENDING_ENTRY": return "TRIGGERED";
+    case "OPEN":
+    case "BE_LOCKED":
+    case "CLOSED":
+    case "NO_TRADE":
+    case "NO_DATA":
+    case "NOT_STARTED":
+    case "UNAVAILABLE": return raw;
+    case "NO_ENTRY_TOO_LATE":
+    case "TOO_LATE": return "TOO_LATE";
+    case "PENDING":
+    case "WAITING":
+    case "WATCHING": return "WAITING";
+    case "KILLED": return "CLOSED";
+    default: return "UNAVAILABLE";
   }
-  return "WAITING";
 }
 
 function asTradeMode(value: unknown): McxTradeMode {
@@ -223,10 +240,10 @@ function normalizePosition(raw: unknown): McxOpenPosition | null {
   return {
     side: sideRaw === "LONG" || sideRaw === "SHORT" ? sideRaw : null,
     lots: asNum(row.lots),
-    entry_price: asNum(row.entry_price),
-    stop_price: asNum(row.stop_price),
+    entry_price: asNum(row.entry_price ?? row.entry),
+    stop_price: asNum(row.stop_price ?? row.stop),
     unrealized_pnl: asNum(row.unrealized_pnl ?? row.pnl),
-    be_locked: asBool(row.be_locked) || asIdeaStatus(row.status) === "BE_LOCKED",
+    be_locked: asBool(row.be_locked) || asBool(row.be_armed) || asIdeaStatus(row.status) === "BE_LOCKED",
   };
 }
 
@@ -269,15 +286,15 @@ function normalizeSummary(raw: unknown): McxSummary {
 /** Accept a live status body, or fall back to the waiting-state shell. */
 export function normalizeStatus(raw: unknown, waitingReason: string | null = null): McxStatusView {
   const row = asRecord(raw);
-  if (!row || (row.mode == null && !Array.isArray(row.ideas))) {
+  if (!row || !["PAPER", "OFF", "LIVE"].includes(String(row.mode ?? "").toUpperCase()) || !Array.isArray(row.ideas)) {
     return emptyStatus(waitingReason ?? "Waiting for Droplet connection");
   }
 
   const ideasRaw = Array.isArray(row.ideas) ? row.ideas : [];
   const bySymbol = new Map<McxSymbol, McxIdea>();
   for (const item of ideasRaw) {
-    const idea = normalizeIdea(item, "GOLDM");
-    bySymbol.set(idea.symbol, idea);
+    const symbol = asSymbol(asRecord(item)?.symbol);
+    if (symbol) bySymbol.set(symbol, normalizeIdea(item, symbol));
   }
 
   return {
@@ -355,7 +372,8 @@ export function biasLabel(bias: McxBias): string {
 export function statusLabel(status: McxIdeaStatus): string {
   if (status === "BE_LOCKED") return "BE LOCKED";
   if (status === "NO_TRADE") return "NO TRADE";
-  return status;
+  if (status === "TRIGGERED") return "CONFIRMED";
+  return status.replace(/_/g, " ");
 }
 
 export function exitReasonLabel(reason: string | null | undefined): string {
@@ -382,4 +400,159 @@ export function isUnconfiguredStatus(httpStatus: number, message = ""): boolean 
     return true;
   }
   return /not found|unconfigured|not deployed|droplet|econnrefused|can't reach/i.test(message);
+}
+
+// Manual dashboard view. These are signal states, never a broker fill or order.
+// The backend supplies the plan and owns confirmation; the handset only
+// interprets it. Never turn a price touch or a notification into confirmation.
+export type McxManualStage =
+  | "WAITING" | "CONFIRMED" | "TRACKING" | "BREAKEVEN" | "CLOSED"
+  | "NO_TRADE" | "TOO_LATE" | "UPCOMING" | "STALE" | "UNAVAILABLE";
+
+export interface McxManualCall {
+  stage: McxManualStage;
+  label: string;
+  detail: string;
+  side: "BUY" | "SELL" | null;
+  showLevels: boolean;
+  referenceEntry: number | null;
+  stop: number | null;
+  target: number | null;
+  breakeven: number | null;
+  indicative: boolean;
+}
+
+const MCX_FRESH_MS = 20 * 60_000;
+
+export function mcxSessionDate(now: number): string {
+  return new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+export function isMcxWorkerFresh(status: McxStatusView, now: number): boolean {
+  const tick = status.last_tick_at;
+  if (!status.connected || !tick || !/(?:Z|[+-]\d{2}:\d{2})$/i.test(tick)) return false;
+  const age = now - Date.parse(tick);
+  return Number.isFinite(age) && age >= -60_000 && age <= MCX_FRESH_MS;
+}
+
+function positive(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value > 0;
+}
+
+export function manualMcxCall(status: McxStatusView, idea: McxIdea, now: number): McxManualCall {
+  const side = idea.bias === "LONG" ? "BUY" : idea.bias === "SHORT" ? "SELL" : null;
+  const pos = idea.open_position;
+  const tracking = idea.status === "OPEN" || idea.status === "BE_LOCKED";
+  const referenceEntry = tracking ? pos?.entry_price ?? null : idea.trigger_price;
+  const stop = tracking ? pos?.stop_price ?? idea.stop_price : idea.stop_price;
+  const target = idea.target_price;
+  const breakeven = idea.be_price;
+  const validLevels = Boolean(side && idea.contract && positive(referenceEntry) && positive(stop) &&
+    positive(target) && positive(breakeven) &&
+    (side === "BUY" ? target > referenceEntry : target < referenceEntry) &&
+    (tracking ? (side === "BUY" ? stop <= referenceEntry : stop >= referenceEntry)
+      : (side === "BUY" ? stop < referenceEntry : stop > referenceEntry)) &&
+    (side === "BUY" ? breakeven > referenceEntry && breakeven < target : breakeven < referenceEntry && breakeven > target));
+  const session = status.session_date;
+  const today = mcxSessionDate(now);
+  const build = (stage: McxManualStage, label: string, detail: string, showLevels = false): McxManualCall => ({
+    stage, label, detail, side: showLevels ? side : null, showLevels,
+    referenceEntry: showLevels ? referenceEntry : null,
+    stop: showLevels ? stop : null, target: showLevels ? target : null,
+    breakeven: showLevels ? breakeven : null, indicative: !tracking,
+  });
+
+  if (!status.connected || !session || !/^\d{4}-\d{2}-\d{2}$/.test(session)) {
+    return build("UNAVAILABLE", "Feed unavailable", "No verified session data. Refresh before relying on any setup.");
+  }
+  if (session < today) return build("STALE", "Previous session", "These are not today's trading levels.");
+  if (status.mode !== "PAPER") return build("UNAVAILABLE", "Manual feed not confirmed", "The server is not in PAPER mode. Do not assume automated execution is disabled.");
+  if (idea.status === "CLOSED") return build("CLOSED", "Setup finished", "The strategy has exited. No fresh entry from this setup.");
+  if (idea.status === "TOO_LATE") return build("TOO_LATE", "Entry window closed", "The strategy no longer permits a new entry this session.");
+  if (idea.status === "NO_TRADE") return build("NO_TRADE", "No trade", "The strategy has no qualifying setup for this session.");
+  if (idea.status === "UNAVAILABLE") return build("UNAVAILABLE", "Setup unavailable", "No validated plan is available.");
+  if (!validLevels) return build("UNAVAILABLE", "Waiting for valid levels", "The contract or strategy prices are incomplete.");
+  if (tracking && (!pos || (pos.side === "LONG" ? side !== "BUY" : pos.side === "SHORT" ? side !== "SELL" : true))) {
+    return build("UNAVAILABLE", "Tracking data incomplete", "The strategy entry cannot be verified.");
+  }
+  if (session > today) return build("UPCOMING", "Upcoming session", "Plan only. Wait for the session and a confirmed 15-minute close.", !tracking);
+  if (!isMcxWorkerFresh(status, now)) {
+    return build("STALE", "Awaiting fresh data", "Reference plan only. Do not treat an old snapshot as an active signal.", !tracking);
+  }
+  if (idea.status === "NO_DATA" || idea.status === "NOT_STARTED") {
+    return build("WAITING", "Waiting for session data", "Plan only. The server has not reported a completed trading candle.", true);
+  }
+  if (idea.status === "TRIGGERED") {
+    // The server's "triggered" state is a completed candle beyond the
+    // threshold, but the next candle open and risk check are still pending.
+    const ist = new Date(now + 330 * 60_000);
+    if (ist.getUTCHours() * 60 + ist.getUTCMinutes() > 21 * 60 + 1) {
+      return build("TOO_LATE", "Entry window closed", "The strategy's latest next-candle entry is 21:00 IST.");
+    }
+    return build("CONFIRMED", "Breakout confirmed", "Next 15-minute candle open is the entry reference. Check the alert time and current broker quote; the actual entry and risk check are not yet verified.", true);
+  }
+  if (tracking) {
+    if (pos?.be_locked || idea.status === "BE_LOCKED") {
+      return build("BREAKEVEN", "Breakeven signalled", "Strategy stop moved to its reference entry. Only manage your own position if you actually entered; use your own fill for breakeven.", true);
+    }
+    return build("TRACKING", "Strategy tracking", "Reference entry from the strategy, not your broker fill. Do not treat this as a fresh entry alert.", true);
+  }
+  const direction = side === "BUY" ? "above" : "below";
+  return build("WAITING", "Awaiting confirmation", `Wait for a completed 15-minute candle to close ${direction} the breakout level. A price touch is not confirmation.`, true);
+}
+
+export type McxAlertEvent = "PLAN_ARMED" | "ENTRY_TRIGGERED" | "MOVE_SL_BREAKEVEN" | "EXIT_SIGNAL";
+export interface McxAlert {
+  id: string;
+  event: McxAlertEvent;
+  symbol: McxSymbol | null;
+  timestamp: string | null;
+  message: string | null;
+}
+
+export function normalizeMcxAlerts(raw: unknown): McxAlert[] {
+  const row = asRecord(raw);
+  const data = asRecord(row?.data);
+  const list = Array.isArray(raw) ? raw : Array.isArray(row?.alerts) ? row.alerts : Array.isArray(data?.alerts) ? data.alerts : Array.isArray(row?.data) ? row.data : [];
+  const alerts: McxAlert[] = [];
+  const seen = new Set<string>();
+  for (const [index, item] of list.entries()) {
+    const entry = asRecord(item);
+    if (!entry) continue;
+    const payload = asRecord(entry.data) ?? asRecord(entry.payload) ?? {};
+    const event = String(entry.event_type ?? payload.event_type ?? entry.event ?? entry.type ?? "").toUpperCase();
+    if (!["PLAN_ARMED", "ENTRY_TRIGGERED", "MOVE_SL_BREAKEVEN", "EXIT_SIGNAL"].includes(event)) continue;
+    const symbol = asSymbol(entry.symbol ?? payload.symbol);
+    const timestamp = asString(entry.created_at ?? entry.timestamp ?? entry.sent_at ?? entry.ts ?? payload.timestamp);
+    const message = asString(entry.body ?? entry.message ?? payload.body ?? payload.message ?? entry.title);
+    const id = String(entry.id ?? entry.alert_id ?? `${event}-${symbol}-${timestamp ?? index}`);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    alerts.push({ id, event: event as McxAlertEvent, symbol, timestamp, message });
+  }
+  return alerts.slice(0, 20);
+}
+
+export function mcxAlertLabel(event: McxAlertEvent): string {
+  switch (event) {
+    case "PLAN_ARMED": return "Plan ready · not an entry";
+    case "ENTRY_TRIGGERED": return "Entry signal · verify current setup";
+    case "MOVE_SL_BREAKEVEN": return "Breakeven signal";
+    case "EXIT_SIGNAL": return "Exit signal";
+  }
+}
+
+/** Calculator from a user-entered broker quote, not a market data source or order. */
+export function manualMcxQuoteLevels(
+  call: McxManualCall, atr: number | null, entry: number,
+): { risk: number; target: number; breakeven: number } | null {
+  if (call.stage !== "CONFIRMED" || !call.side || !positive(call.stop) || !positive(atr) ||
+      !Number.isFinite(entry) || entry <= 0) return null;
+  const direction = call.side === "BUY" ? 1 : -1;
+  const risk = (entry - call.stop) * direction;
+  if (risk <= 0 || risk > atr) return null;
+  const target = entry + direction * 2.5 * risk;
+  const breakeven = entry + direction * 1.5 * risk;
+  if (target <= 0 || breakeven <= 0) return null;
+  return { risk, target, breakeven };
 }

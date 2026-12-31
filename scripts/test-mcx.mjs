@@ -87,11 +87,64 @@ const screen = readFileSync(join(root, "components/mcx/AutoMcxScreen.tsx"), "utf
 const layout = readFileSync(join(root, "app/_layout.tsx"), "utf8");
 const today = readFileSync(join(root, "app/(tabs)/index.tsx"), "utf8");
 ok("the screen scrolls as one page", screen.includes("ScrollView") && screen.includes("RefreshControl"));
-ok("ledger filters use the fading underline tab row", screen.includes("UnderlineTabBar<McxLedgerFilter> scroll"));
-ok("live mode asks for confirmation", screen.includes("confirmLive: true") && screen.includes("Switch to live trading?"));
-ok("kill switch posts a confirmed flatten", screen.includes("Flatten all") && screen.includes("killMut"));
+ok("manual screen has no trading mutations or broker OAuth", !/useMcx(?:Arm|Mode|Kill)|useMcxUpstoxConnect|mutateAsync|killMut|confirmLive/.test(screen));
+ok("manual screen keeps alert history and device registration", screen.includes("useMcxAlerts") && screen.includes("registerMcxPushNotifications"));
+ok("manual screen distinguishes plan and tracked levels", screen.includes("Breakout level") && screen.includes("Strategy entry") && screen.includes("Target · estimate"));
+ok("manual entry calculator is conditional on confirmation", screen.includes("{confirmed ? <EntryCalculator"));
+ok("simulated paper P&L is not shown as manual performance", !screen.includes("useMcxTrades") && !screen.includes("today_pnl"));
+
 ok("the stack registers Auto MCX", layout.includes('name="mcx"'));
 ok("today opens the Auto MCX screen", today.includes('go("/mcx")') && today.includes("AutoMcxSection"));
+
+// Real worker vocabulary and open_position keys from mcx-live/worker.py.
+const now = Date.parse("2026-12-31T10:15:10+05:30");
+const base = {
+  mode: "PAPER", armed: true, session_date: "2026-12-31", last_tick_at: "2026-12-31T10:15:08+05:30",
+};
+const plan = {
+  symbol: "GOLDM", contract: "2027-02-05", bias: "Long", status: "watching",
+  trigger_price: 1000, stop_price: 965, be_price: 1052.5, target_price: 1087.5,
+  atr14: 100, ltp: 1015,
+};
+function call(idea = {}, patch = {}, time = now) {
+  const model = mcx.normalizeStatus({ ...base, ...patch, ideas: [{ ...plan, ...idea }] });
+  return mcx.manualMcxCall(model, model.ideas[0], time);
+}
+ok("an intrabar price above trigger is still waiting", call().stage === "WAITING" && call().indicative);
+ok("worker triggered maps to confirmed, not a broker fill", call({status: "triggered"}).stage === "CONFIRMED" && call({status: "triggered"}).indicative);
+ok("unknown status is not promoted to waiting or confirmed", call({status: "mystery"}).stage === "UNAVAILABLE");
+ok("missing contract blocks even confirmed state", call({status: "triggered", contract: null}).stage === "UNAVAILABLE");
+ok("bad direction or missing target blocks confirmation", call({status: "triggered", stop_price: 1100}).stage === "UNAVAILABLE" && call({status: "triggered", target_price: null}).stage === "UNAVAILABLE");
+ok("short setup uses SELL correctly", call({bias: "Short", status: "triggered", stop_price: 1035, target_price: 912.5, be_price: 947.5}).side === "SELL");
+ok("closed, too_late and killed cannot be fresh entries", ["closed", "too_late", "killed"].every(status => ["CLOSED", "TOO_LATE"].includes(call({status}).stage)));
+ok("no trade, no data, not started are distinct", call({status: "no_trade"}).stage === "NO_TRADE" && call({status: "no_data"}).stage === "WAITING" && call({status: "not_started"}).stage === "WAITING");
+ok("yesterday's confirmed plan is stale and has no order levels", call({status: "triggered"}, {session_date: "2026-12-30"}).stage === "STALE" && !call({status: "triggered"}, {session_date: "2026-12-30"}).showLevels);
+ok("future session only shows upcoming plan", call({}, {session_date: "2027-01-01"}).stage === "UPCOMING");
+ok("stale or timezone-less worker clock cannot confirm", call({status: "triggered"}, {last_tick_at: "2026-12-31T09:50:00+05:30"}).stage === "STALE" && call({status: "triggered"}, {last_tick_at: "2026-12-31T10:15:08"}).stage === "STALE");
+ok("LIVE and OFF do not advertise manual readiness", ["LIVE", "OFF"].every(mode => call({status: "triggered"}, {mode}).stage === "UNAVAILABLE"));
+ok("unknown mode fails closed", call({status: "triggered"}, {mode: "unknown"}).stage === "UNAVAILABLE");
+ok("missing unknown symbols cannot become gold signals", mcx.normalizeStatus({...base, ideas: [{...plan, symbol: "UNKNOWN", status:"triggered"}]}).ideas[0].trigger_price === null);
+const opened = {status: "open", stop_price: 965, be_price: 1062.5, target_price: 1107.5, open_position: {side:"LONG", entry:1004, stop:965, be_armed:false}};
+ok("actual worker open-position key names are normalized", call(opened).stage === "TRACKING" && call(opened).referenceEntry === 1004);
+ok("breakeven is a follow-up and does not suggest new entry", call({...opened, stop_price: 1004, open_position: {side:"LONG", entry:1004, stop:1004, be_armed:true}}).stage === "BREAKEVEN");
+ok("open without a strategy reference is unavailable", call({status: "open"}).stage === "UNAVAILABLE");
+ok("late confirmation doesn't advertise new entry", call({status:"triggered"}, {last_tick_at:"2026-12-31T21:15:08+05:30"}, Date.parse("2026-12-31T21:15:10+05:30")).stage === "TOO_LATE");
+const triggered = call({status:"triggered"});
+const quote = mcx.manualMcxQuoteLevels(triggered, 100, 1010);
+ok("calculator uses user quote, fixed SL, 1.5R and 2.5R", quote?.risk === 45 && quote.breakeven === 1077.5 && quote.target === 1122.5);
+ok("calculator rejects invalid, over-ATR, unconfirmed prices", [965, 1066, -1, NaN].every(n => mcx.manualMcxQuoteLevels(triggered, 100, n) === null) && mcx.manualMcxQuoteLevels(call(), 100, 1010) === null);
+const shortCall = call({bias:"SHORT", status:"triggered", stop_price:1035, target_price:912.5, be_price:947.5});
+ok("calculator mirrors risk and targets for short", mcx.manualMcxQuoteLevels(shortCall, 100, 990)?.target === 877.5);
+const alerts = mcx.normalizeMcxAlerts({alerts: [
+  {id: 1, event_type: "PLAN_ARMED", symbol:"GOLDM", created_at: base.last_tick_at, message:"Plan ready"},
+  {id: 2, data: {event_type:"ENTRY_TRIGGERED", symbol:"SILVERM"}, body:"Entry alert"},
+  {id: 2, event_type:"ENTRY_TRIGGERED", symbol:"SILVERM"},
+  {id: 3, event_type:"UNKNOWN"},
+  {id: 4, event_type:"EXIT_SIGNAL", symbol:"GOLDM"},
+]});
+ok("alert history recognizes known events and deduplicates IDs", alerts.length === 3 && alerts[1].event === "ENTRY_TRIGGERED" && alerts[1].symbol === "SILVERM");
+ok("plan alert states not an entry and alert history never drives confirmation", mcx.mcxAlertLabel(alerts[0].event).includes("not an entry") && call().stage === "WAITING");
+ok("read-only alert API preserves authenticated proxy and uses GET default", readFileSync(join(root,"lib/mcxApi.ts"),"utf8").includes('request<unknown>("/api/mcx/alerts", { params: { limit: 20 }, timeoutMs: 15_000 })'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

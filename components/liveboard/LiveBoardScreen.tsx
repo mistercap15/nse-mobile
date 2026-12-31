@@ -235,7 +235,7 @@ export function LiveBoardScreen() {
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open Auto MCX"
+          accessibilityLabel="Open MCX trade calls"
           onPress={() => router.push("/mcx" as never)}
           style={({ pressed }) => [
             styles.mcxLink,
@@ -244,8 +244,8 @@ export function LiveBoardScreen() {
         >
           <Ionicons name="diamond-outline" size={16} color={c.amber} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }}>Auto MCX</Text>
-            <Text style={{ color: c.dim, fontSize: 11, marginTop: 2 }}>Gold Mini · Silver Mini · paper first</Text>
+            <Text style={{ color: c.text, fontSize: 13, fontWeight: "800" }}>MCX trade calls</Text>
+            <Text style={{ color: c.dim, fontSize: 11, marginTop: 2 }}>Gold Mini · Silver Mini · manual signals</Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={c.dim} />
         </Pressable>
